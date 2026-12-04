@@ -18,8 +18,8 @@ return new class extends Migration
             $table->boolean('is_for_rent')->default(false)->after('delivery_failure_count');
             $table->integer('rental_price_cents')->default(100)->after('is_for_rent');
             $table->string('rented_by_user_id', 36)->nullable()->after('rental_price_cents');
+            $table->index('is_for_rent');
         });
-        $table->index('is_for_rent');
     }
 
     public function down(): void

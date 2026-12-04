@@ -13,9 +13,9 @@ return new class extends Migration
             $table->string('bank', 100)->nullable()->after('category');
             $table->boolean('is_library')->default(false)->after('bank');
             $table->text('preview')->nullable()->after('is_library');
+            $table->index('category');
+            $table->index('is_library');
         });
-        $table->index('category');
-        $table->index('is_library');
     }
 
     public function down(): void
