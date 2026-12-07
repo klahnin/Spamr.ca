@@ -37,6 +37,10 @@ class DeviceSmsJobContractTest extends TestCase
         Schema::create('compliance_overrides', function (Blueprint $table) {
             $table->id(); $table->unsignedInteger('user_id')->unique(); $table->timestamps();
         });
+        Schema::create('sms_suppressions', function (Blueprint $table) {
+            $table->id(); $table->unsignedInteger('user_id')->nullable(); $table->string('recipient_hash', 64)->unique();
+            $table->string('reason', 40); $table->timestamp('suppressed_at'); $table->timestamps();
+        });
         Schema::create('device_sms_jobs', function (Blueprint $table) {
             $table->uuid('id')->primary(); $table->unsignedInteger('user_id'); $table->unsignedBigInteger('device_id');
             $table->unsignedBigInteger('campaign_id')->nullable(); $table->longText('encrypted_payload');
@@ -122,7 +126,8 @@ class DeviceSmsJobContractTest extends TestCase
     private function enqueue(Device $device, string $key): DeviceSmsJob
     {
         return app(DeviceSmsJobService::class)->enqueue($device, [
-            'destination' => '+15555550123', 'message' => 'Approved message', 'tracking_url' => 'https://example.test/t/opaque',
+            'destination' => '+15555550123', 'recipient_country' => 'US',
+            'message' => 'Approved message', 'tracking_url' => 'https://example.test/t/opaque',
         ], 'consent-ref-'.$key, $key, now()->addMinutes(5));
     }
 }
