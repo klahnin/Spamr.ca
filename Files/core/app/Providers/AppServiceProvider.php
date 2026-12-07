@@ -20,6 +20,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Laramin registers a global browser redirect middleware. PHP-FPM
+        // boots this provider per request, so only register it for browser
+        // routes; API, CLI, and PHPUnit retain their own contracts.
+        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        $isApiRequest = $request !== null && $request->is('api/*');
+
+        if (! $this->app->environment('testing') && ! $this->app->runningInConsole() && ! $isApiRequest) {
+            $this->app->register(\Laramin\Utility\UtilityServiceProvider::class);
+        }
+
         Builder::mixin(new Searchable);
     }
 
