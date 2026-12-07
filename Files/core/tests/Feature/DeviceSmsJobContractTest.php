@@ -1,0 +1,128 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ComplianceProfile;
+use App\Models\Device;
+use App\Models\DeviceSmsJob;
+use App\Models\User;
+use App\Services\DeviceSmsJobService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class DeviceSmsJobContractTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['sms_jobs.enabled' => true, 'sms_jobs.claim_lease_seconds' => 60]);
+
+        Schema::create('users', function (Blueprint $table) {
+            $table->increments('id'); $table->string('username')->unique(); $table->string('email')->unique();
+            $table->string('password'); $table->timestamps();
+        });
+        Schema::create('devices', function (Blueprint $table) {
+            $table->id(); $table->unsignedInteger('user_id'); $table->uuid('installation_id')->unique();
+            $table->tinyInteger('status')->default(1); $table->timestamps();
+        });
+        Schema::create('personal_access_tokens', function (Blueprint $table) {
+            $table->id(); $table->morphs('tokenable'); $table->string('name'); $table->string('token', 64)->unique();
+            $table->text('abilities')->nullable(); $table->timestamp('last_used_at')->nullable();
+            $table->timestamp('expires_at')->nullable(); $table->string('device_id')->nullable(); $table->timestamps();
+        });
+        Schema::create('compliance_profiles', function (Blueprint $table) {
+            $table->id(); $table->unsignedInteger('user_id')->unique(); $table->timestamps();
+        });
+        Schema::create('compliance_overrides', function (Blueprint $table) {
+            $table->id(); $table->unsignedInteger('user_id')->unique(); $table->timestamps();
+        });
+        Schema::create('device_sms_jobs', function (Blueprint $table) {
+            $table->uuid('id')->primary(); $table->unsignedInteger('user_id'); $table->unsignedBigInteger('device_id');
+            $table->unsignedBigInteger('campaign_id')->nullable(); $table->longText('encrypted_payload');
+            $table->string('consent_reference', 160); $table->string('idempotency_key', 100);
+            $table->string('status', 24)->default('queued'); $table->unsignedTinyInteger('attempt_count')->default(0);
+            $table->string('lease_token_hash', 64)->nullable(); $table->timestamp('lease_expires_at')->nullable();
+            $table->timestamp('scheduled_at')->nullable(); $table->timestamp('expires_at'); $table->timestamp('claimed_at')->nullable();
+            $table->timestamp('completed_at')->nullable(); $table->string('outcome', 32)->nullable();
+            $table->string('failure_code', 80)->nullable(); $table->timestamps(); $table->unique(['device_id', 'idempotency_key']);
+        });
+        Schema::create('device_sms_job_audits', function (Blueprint $table) {
+            $table->id(); $table->uuid('device_sms_job_id'); $table->unsignedInteger('user_id');
+            $table->unsignedBigInteger('device_id'); $table->unsignedBigInteger('personal_access_token_id')->nullable();
+            $table->string('event', 64); $table->json('metadata')->nullable(); $table->timestamps();
+        });
+    }
+
+    public function test_only_the_exact_installation_can_claim_and_ack_its_job(): void
+    {
+        [$user, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $other = $this->makeDevice($user, 'bc7aeec7-83ca-47d5-9a31-d29ba4ef8fa0');
+        $job = $this->enqueue($device, 'sms-1');
+
+        $this->withToken($token)->postJson('/api/v2/devices/'.$other->installation_id.'/sms-jobs/claim')->assertForbidden();
+
+        $claim = $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')
+            ->assertOk()->json('data');
+        $this->assertSame($job->id, $claim['job_id']);
+        $this->assertArrayNotHasKey('consent_reference', $claim['payload']);
+
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/'.$job->id.'/ack', [
+            'lease_token' => $claim['lease_token'], 'outcome' => 'sent',
+        ])->assertOk()->assertJsonPath('data.status', 'sent');
+
+        $this->assertDatabaseHas('device_sms_job_audits', ['device_sms_job_id' => $job->id, 'event' => 'sms_job.sent']);
+    }
+
+    public function test_claim_is_idempotent_by_lease_and_expired_lease_cannot_acknowledge(): void
+    {
+        [, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $job = $this->enqueue($device, 'sms-2');
+        $claim = $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->json('data');
+
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertNoContent();
+
+        $job->update(['lease_expires_at' => now()->subSecond()]);
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/'.$job->id.'/ack', [
+            'lease_token' => $claim['lease_token'], 'outcome' => 'sent',
+        ])->assertStatus(409);
+    }
+
+    public function test_jobs_are_disabled_by_default_and_require_compliance(): void
+    {
+        [$user, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        config(['sms_jobs.enabled' => false]);
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')
+            ->assertStatus(503)->assertJsonPath('message', 'SMS jobs are not enabled for this environment.');
+
+        config(['sms_jobs.enabled' => true]);
+        ComplianceProfile::where('user_id', $user->id)->delete();
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')
+            ->assertForbidden()->assertJsonPath('message', 'This account is not approved for SMS jobs.');
+    }
+
+    private function deviceWithToken(string $installationId): array
+    {
+        $user = new User();
+        $user->forceFill(['username' => 'u'.random_int(1000, 9999), 'email' => uniqid().'@example.test', 'password' => 'x'])->save();
+        ComplianceProfile::create(['user_id' => $user->id]);
+        $device = $this->makeDevice($user, $installationId);
+        $access = $user->createToken('device', ['device:sms:jobs:read', 'device:sms:jobs:ack'], now()->addDay());
+        $access->accessToken->update(['device_id' => $installationId]);
+        return [$user, $device, $access->plainTextToken];
+    }
+
+    private function makeDevice(User $user, string $installationId): Device
+    {
+        $device = new Device();
+        $device->forceFill(['user_id' => $user->id, 'installation_id' => $installationId, 'status' => 1])->save();
+        return $device;
+    }
+
+    private function enqueue(Device $device, string $key): DeviceSmsJob
+    {
+        return app(DeviceSmsJobService::class)->enqueue($device, [
+            'destination' => '+15555550123', 'message' => 'Approved message', 'tracking_url' => 'https://example.test/t/opaque',
+        ], 'consent-ref-'.$key, $key, now()->addMinutes(5));
+    }
+}

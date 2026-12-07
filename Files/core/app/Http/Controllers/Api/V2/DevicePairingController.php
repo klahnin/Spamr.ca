@@ -13,9 +13,7 @@ use Illuminate\Support\Facades\Validator;
 
 class DevicePairingController extends Controller
 {
-    /**
-     * Exchange a one-time QR pairing token for an expiring, installation-scoped token.
-     */
+    /** Exchange a one-time pairing credential for an installation-scoped credential. */
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -27,7 +25,6 @@ class DevicePairingController extends Controller
         $validator->after(function ($validator) use ($request) {
             $hasQrToken = filled($request->input('pairing_token'));
             $hasManualCode = filled($request->input('pairing_code'));
-
             if ($hasQrToken === $hasManualCode) {
                 $validator->errors()->add('pairing_credential', 'Provide exactly one pairing_code or pairing_token.');
             }
@@ -35,8 +32,7 @@ class DevicePairingController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'success' => false,
-                'code' => 422,
+                'success' => false, 'code' => 422,
                 'message' => 'The pairing payload is invalid.',
                 'errors' => $validator->errors(),
             ], 422);
@@ -47,9 +43,6 @@ class DevicePairingController extends Controller
         $pairingToken = preg_replace('/^spamr-pair:/', '', $request->string('pairing_token')->toString());
         $manualPairingCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $request->string('pairing_code')->toString()));
 
-        // Accept a manual code submitted through older QR-only clients as
-        // spamr-pair:SPMR-XXXX-XXXX-XXXX. It still resolves only against the
-        // hashed, owner-bound, expiring manual-code record below.
         if ($manualPairingCode === '' && preg_match('/^SPMR[-A-Z0-9]+$/i', $pairingToken)) {
             $manualPairingCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $pairingToken));
         }
@@ -63,26 +56,17 @@ class DevicePairingController extends Controller
                         if ($pairingToken !== '') {
                             $query->where('token_hash', hash('sha256', $pairingToken));
                         }
-
                         if ($manualPairingCode !== '') {
                             $query->orWhere('manual_code_hash', hash('sha256', $manualPairingCode));
                         }
                     })
-                    ->whereNull('used_at')
-                    ->where('expires_at', '>', now())
-                    ->lockForUpdate()
-                    ->first();
+                    ->whereNull('used_at')->where('expires_at', '>', now())->lockForUpdate()->first();
 
-                // Never reveal whether a QR token belongs to another account or merely expired.
                 if (!$pairing || $pairing->user_id !== $user->id) {
                     abort(403, 'Invalid or expired pairing token.');
                 }
 
-                $device = Device::query()
-                    ->where('installation_id', $installationId)
-                    ->lockForUpdate()
-                    ->first();
-
+                $device = Device::query()->where('installation_id', $installationId)->lockForUpdate()->first();
                 if ($device && $device->user_id !== $user->id) {
                     abort(403, 'Invalid installation identifier.');
                 }
@@ -91,14 +75,10 @@ class DevicePairingController extends Controller
                     if (!$user->hasLimit('available_device_limit')) {
                         abort(422, 'You have reached your device limit.');
                     }
-
                     $device = new Device();
                     $device->forceFill([
-                        'user_id' => $user->id,
-                        'installation_id' => $installationId,
-                        'status' => Status::ENABLE,
+                        'user_id' => $user->id, 'installation_id' => $installationId, 'status' => Status::ENABLE,
                     ])->save();
-
                     $user->subtractLimitCounter('available_device_limit');
                 } else {
                     $device->status = Status::ENABLE;
@@ -108,21 +88,19 @@ class DevicePairingController extends Controller
                 $pairing->used_at = now();
                 $pairing->save();
 
-                // Re-pairing revokes the prior token for this installation before issuing a replacement.
                 DB::table('personal_access_tokens')
-                    ->where('tokenable_id', $user->id)
-                    ->where('tokenable_type', User::class)
-                    ->where('device_id', $installationId)
-                    ->delete();
+                    ->where('tokenable_id', $user->id)->where('tokenable_type', User::class)
+                    ->where('device_id', $installationId)->delete();
 
-                $token = $user->createToken(
-                    'device:' . $installationId,
-                    ['device:profile:write'],
-                    $expiresAt,
-                );
+                // Job abilities are not issued until the staged feature is explicitly enabled.
+                $abilities = ['device:profile:write'];
+                if (config('sms_jobs.enabled')) {
+                    $abilities[] = 'device:sms:jobs:read';
+                    $abilities[] = 'device:sms:jobs:ack';
+                }
+                $token = $user->createToken('device:' . $installationId, $abilities, $expiresAt);
                 $token->accessToken->forceFill(['device_id' => $installationId])->save();
 
-                // The credential-login bridge token is single-purpose and should not survive pairing.
                 $pairingSessionToken?->delete();
 
                 return [
@@ -134,9 +112,7 @@ class DevicePairingController extends Controller
             });
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             return response()->json([
-                'success' => false,
-                'code' => $exception->getStatusCode(),
-                'message' => $exception->getMessage(),
+                'success' => false, 'code' => $exception->getStatusCode(), 'message' => $exception->getMessage(),
             ], $exception->getStatusCode());
         }
 
