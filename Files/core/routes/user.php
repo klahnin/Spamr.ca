@@ -57,6 +57,7 @@ Route::middleware('auth')->name('user.')->group(function () {
 
                 //Report
                 Route::any('deposit/history', 'depositHistory')->name('deposit.history');
+                Route::post('deposit/{id}/cancel', 'cancelDeposit')->name('deposit.cancel');
                 Route::get('transactions', 'transactions')->name('transactions');
                 Route::get('purchase-history', 'purchasedPlans')->name('plan.purchased');
 

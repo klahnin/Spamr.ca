@@ -51,7 +51,8 @@ class Deposit extends Model
             } elseif ($this->status == Status::PAYMENT_SUCCESS && ($this->method_code < 1000 || $this->method_code >= 5000)) {
                 $html = '<span class="badge badge--success">' . trans('Succeed') . '</span>';
             } elseif ($this->status == Status::PAYMENT_REJECT) {
-                $html = '<span><span class="badge badge--danger">' . trans('Rejected') . '</span><br>' . diffForHumans($this->updated_at) . '</span>';
+                $label = $this->admin_feedback === 'Cancelled by account holder.' ? trans('Cancelled') : trans('Rejected');
+                $html = '<span><span class="badge badge--danger">' . $label . '</span><br>' . diffForHumans($this->updated_at) . '</span>';
             } else {
                 $html = '<span class="badge badge--dark">' . trans('Initiated') . '</span>';
             }

@@ -52,6 +52,15 @@
 
     <div class="row justify-content-center">
         <div class="col-md-12">
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <a href="{{ route('user.deposit.history', ['history' => 'open']) }}" class="btn btn--sm {{ request('history') === 'open' ? 'btn--base' : 'btn--outline-base' }}">
+                    @lang('Open Transactions') ({{ $openDeposits }})
+                </a>
+                <a href="{{ route('user.deposit.history', ['history' => 'closed']) }}" class="btn btn--sm {{ request('history') === 'closed' ? 'btn--base' : 'btn--outline-base' }}">
+                    @lang('Closed Transactions') ({{ $closedDeposits }})
+                </a>
+                <a href="{{ route('user.deposit.history') }}" class="btn btn--sm {{ request('history') ? 'btn--outline-base' : 'btn--base' }}">@lang('All Transactions')</a>
+            </div>
             <div class="show-filter mb-3 text-end">
                 <button type="button" class="btn btn--base showFilterBtn btn--sm"><i class="las la-filter"></i>
                     @lang('Filter')</button>
@@ -95,6 +104,7 @@
                                     <th class="text-center">@lang('Conversion')</th>
                                     <th class="text-center">@lang('Status')</th>
                                     <th>@lang('Details')</th>
+                                    <th>@lang('Action')</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -163,6 +173,16 @@
                                                 <button type="button" class="btn btn--success btn--sm" data-bs-toggle="tooltip" title="@lang('Automatically processed')">
                                                     <i class="las la-check"></i>
                                                 </button>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if (in_array($deposit->status, [Status::PAYMENT_INITIATE, Status::PAYMENT_PENDING]))
+                                                <form action="{{ route('user.deposit.cancel', $deposit->id) }}" method="POST" onsubmit="return confirm('@lang('Cancel this open transaction?')')">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn--danger btn--sm">@lang('Cancel')</button>
+                                                </form>
+                                            @else
+                                                <span class="text-muted">@lang('Closed')</span>
                                             @endif
                                         </td>
                                     </tr>

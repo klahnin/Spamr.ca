@@ -51,16 +51,40 @@ class UserController extends Controller
         $pageTitle = 'Deposit History';
 
         // Deposit
-        $deposits = Deposit::belongsToUser();
-        $widget['deposit']['successful'] = (clone $deposits)->successful()->sum('amount');
-        $widget['deposit']['pending']    = (clone $deposits)->pending()->sum('amount');
-        $widget['deposit']['rejected']   = (clone $deposits)->rejected()->sum('amount');
-        $widget['deposit']['charge']   = (clone $deposits)->successful()->sum('charge');
+        $depositQuery = Deposit::belongsToUser();
+        $widget['deposit']['successful'] = (clone $depositQuery)->successful()->sum('amount');
+        $widget['deposit']['pending']    = (clone $depositQuery)->pending()->sum('amount');
+        $widget['deposit']['rejected']   = (clone $depositQuery)->rejected()->sum('amount');
+        $widget['deposit']['charge']     = (clone $depositQuery)->successful()->sum('charge');
+        $openDeposits                     = (clone $depositQuery)->whereIn('status', [Status::PAYMENT_INITIATE, Status::PAYMENT_PENDING])->count();
+        $closedDeposits                   = (clone $depositQuery)->whereIn('status', [Status::PAYMENT_SUCCESS, Status::PAYMENT_REJECT])->count();
 
-        $deposits  = auth()->user()->deposits()->searchable(['trx'])->filter(['status'])->with(['gateway'])->orderBy('id', 'desc')->paginate(getPaginate());
+        $deposits = auth()->user()->deposits()->searchable(['trx'])->filter(['status'])->with(['gateway'])->orderBy('id', 'desc');
+        $history = $request->string('history')->toString();
+        if ($history === 'open') {
+            $deposits->whereIn('status', [Status::PAYMENT_INITIATE, Status::PAYMENT_PENDING]);
+        } elseif ($history === 'closed') {
+            $deposits->whereIn('status', [Status::PAYMENT_SUCCESS, Status::PAYMENT_REJECT]);
+        }
+        $deposits = $deposits->paginate(getPaginate())->withQueryString();
 
+        return view('Template::user.deposit_history', compact('pageTitle', 'deposits', 'widget', 'openDeposits', 'closedDeposits'));
+    }
 
-        return view('Template::user.deposit_history', compact('pageTitle', 'deposits', 'widget'));
+    public function cancelDeposit($id)
+    {
+        $deposit = Deposit::belongsToUser()->whereKey($id)->firstOrFail();
+
+        if (!in_array($deposit->status, [Status::PAYMENT_INITIATE, Status::PAYMENT_PENDING], true)) {
+            return back()->withNotify([['error', 'Only open transactions can be cancelled.']]);
+        }
+
+        // Cancellation never credits funds or changes a completed payment.
+        $deposit->status = Status::PAYMENT_REJECT;
+        $deposit->admin_feedback = 'Cancelled by account holder.';
+        $deposit->save();
+
+        return back()->withNotify([['success', 'Transaction cancelled successfully.']]);
     }
 
     public function transactions()
