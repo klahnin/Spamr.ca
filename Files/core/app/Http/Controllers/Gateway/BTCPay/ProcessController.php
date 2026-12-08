@@ -62,6 +62,12 @@ class ProcessController extends Controller
                 return false;
             }
 
+            // A user may cancel an unpaid transaction before BTCPay sends a
+            // delayed event. It must remain closed and never be credited.
+            if (!$deposit) {
+                return response()->json(['status' => 'ignored']);
+            }
+
             $headers = getallheaders();
             foreach ($headers as $key => $value) {
                 if (strtolower($key) === 'btcpay-sig') {
