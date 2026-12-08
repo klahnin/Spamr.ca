@@ -46,6 +46,11 @@ class Sms extends Model
         return $this->belongsTo(Device::class);
     }
 
+    public function failReason()
+    {
+        return $this->belongsTo(SmsFailedErrorCode::class, 'error_code', 'code');
+    }
+
     public function campaign()
     {
         return $this->belongsTo(Campaign::class);
@@ -54,6 +59,26 @@ class Sms extends Model
     public function scopeBelongsToUser($query)
     {
         return $query->where('user_id', auth()->id());
+    }
+
+    public function scopeInitiated($query)
+    {
+        return $query->where('status', Status::SMS_INITIAL);
+    }
+
+    public function scopeDelivered($query)
+    {
+        return $query->where('status', Status::SMS_DELIVERED);
+    }
+
+    public function scopeScheduled($query)
+    {
+        return $query->where('status', Status::SMS_SCHEDULED);
+    }
+
+    public function scopeFailed($query)
+    {
+        return $query->where('status', Status::SMS_FAILED);
     }
 
     /**

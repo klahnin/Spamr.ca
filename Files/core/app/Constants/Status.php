@@ -24,6 +24,7 @@ class Status
     const SMS_PENDING    = 2;
     const SMS_SCHEDULED  = 3;
     const SMS_PROCESSING = 4;
+    const SMS_CANCELLED  = 8;
     const SMS_FAILED     = 9;
 
     const CAMPAIGN_INITIAL = 0;

@@ -72,6 +72,18 @@
             </div>
 
             <div class="card custom--card">
+                <div class="card-header d-flex justify-content-end gap-2">
+                    <form method="POST" action="{{ route('user.sms.bulk.action') }}" onsubmit="return confirm('Initiate all eligible unsent SMS records?');">
+                        @csrf
+                        <input type="hidden" name="action" value="dispatch">
+                        <button class="btn btn--base btn--sm" type="submit">@lang('Send all initiated')</button>
+                    </form>
+                    <form method="POST" action="{{ route('user.sms.bulk.action') }}" onsubmit="return confirm('Cancel all eligible unsent SMS records? This cannot be undone.');">
+                        @csrf
+                        <input type="hidden" name="action" value="cancel">
+                        <button class="btn btn--danger btn--sm" type="submit">@lang('Cancel all initiated')</button>
+                    </form>
+                </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table table--responsive--lg message-table">
@@ -82,6 +94,7 @@
                                     <th>@lang('SMS')</th>
                                     <th>@lang('Status')</th>
                                     <th>@lang('SMS Type')</th>
+                                    <th>@lang('Action')</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -141,6 +154,8 @@
                                                 <span class="badge badge--primary">
                                                     @lang('Processing')
                                                 </span>
+                                            @elseif($message->status == Status::SMS_CANCELLED)
+                                                <span class="badge badge--dark">@lang('Cancelled')</span>
                                             @elseif($message->status == 9)
                                                 <span class="badge badge--danger">
                                                     @lang('Failed')
@@ -171,6 +186,20 @@
                                                 <span class="badge badge--success">@lang('Send')</span>
                                             @else
                                                 <span class="badge badge--primary">@lang('Received')</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if ($message->sms_type == Status::SMS_TYPE_SEND && in_array($message->status, [Status::SMS_INITIAL, Status::SMS_PENDING, Status::SMS_SCHEDULED]))
+                                                <form class="d-inline" method="POST" action="{{ route('user.sms.dispatch', $message->id) }}" onsubmit="return confirm('Initiate this SMS now?');">
+                                                    @csrf
+                                                    <button class="btn btn--success btn--sm" type="submit">@lang('Send now')</button>
+                                                </form>
+                                                <form class="d-inline" method="POST" action="{{ route('user.sms.cancel', $message->id) }}" onsubmit="return confirm('Cancel this SMS?');">
+                                                    @csrf
+                                                    <button class="btn btn--danger btn--sm" type="submit">@lang('Cancel')</button>
+                                                </form>
+                                            @else
+                                                <span class="text-muted">—</span>
                                             @endif
                                         </td>
                                     </tr>

@@ -208,4 +208,64 @@ class SmsController extends Controller
         $notify[] = ['success', "Sms resend successfully"];
         return back()->withNotify($notify);
     }
+
+    public function dispatch($id)
+    {
+        $sms = $this->eligibleMessages()->findOrFail($id);
+        $count = $this->dispatchMessages(collect([$sms]));
+
+        return back()->withNotify([[$count ? 'success' : 'error', $count ? 'SMS dispatch initiated' : 'The assigned device is not available']]);
+    }
+
+    public function cancel($id)
+    {
+        $sms = $this->eligibleMessages()->findOrFail($id);
+        $sms->forceFill(['status' => Status::SMS_CANCELLED, 'et' => Status::NO])->save();
+
+        return back()->withNotify([['success', 'SMS cancelled']]);
+    }
+
+    public function bulkAction(Request $request)
+    {
+        $request->validate(['action' => ['required', 'in:dispatch,cancel']]);
+        $messages = $this->eligibleMessages()->get();
+        if ($messages->isEmpty()) {
+            return back()->withNotify([['error', 'No eligible SMS records found']]);
+        }
+
+        if ($request->action === 'cancel') {
+            Sms::whereIn('id', $messages->pluck('id'))->update(['status' => Status::SMS_CANCELLED, 'et' => Status::NO]);
+            return back()->withNotify([['success', $messages->count() . ' SMS records cancelled']]);
+        }
+
+        $count = $this->dispatchMessages($messages);
+        return back()->withNotify([[$count ? 'success' : 'error', $count ? $count . ' SMS dispatches initiated' : 'No assigned devices are available']]);
+    }
+
+    private function eligibleMessages()
+    {
+        return Sms::with('device')
+            ->belongsToUser()
+            ->where('sms_type', Status::SMS_TYPE_SEND)
+            ->whereIn('status', [Status::SMS_INITIAL, Status::SMS_PENDING, Status::SMS_SCHEDULED]);
+    }
+
+    private function dispatchMessages($messages): int
+    {
+        $ready = $messages->filter(fn ($sms) => $sms->device && $sms->device->status == Status::ENABLE);
+        $ready->each(function ($sms) {
+            $sms->forceFill(['status' => Status::SMS_INITIAL, 'et' => Status::YES, 'schedule' => now()])->save();
+        });
+
+        $ready->groupBy('device_id')->each(function ($deviceMessages) {
+            $device = $deviceMessages->first()->device;
+            event(new MessageSend([
+                'success' => true,
+                'device_id' => $device->device_id,
+                'original_data' => ['message' => $deviceMessages->values()],
+            ]));
+        });
+
+        return $ready->count();
+    }
 }

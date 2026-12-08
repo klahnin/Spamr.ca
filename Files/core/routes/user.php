@@ -39,11 +39,6 @@ Route::middleware('auth')->name('user.')->group(function () {
         Route::post('/', 'submit')->name('submit');
     });
 
-    Route::middleware('kyc.required')->group(function () {
-        Route::get('user-data', 'User\UserController@userData')->name('data');
-        Route::post('user-data-submit', 'User\UserController@userDataSubmit')->name('data.submit');
-    });
-
     //authorization
     Route::middleware(['registration.complete', 'kyc.required'])->namespace('User')->controller('AuthorizationController')->group(function () {
         Route::get('authorization', 'authorizeForm')->name('authorization');
@@ -134,6 +129,9 @@ Route::middleware('auth')->name('user.')->group(function () {
                 Route::middleware('has.active.plan')->group(function () {
                     Route::post('send', 'sendSMS')->name('send.submit');
                     Route::post('re-send/{id}', 'reSend')->name('resend');
+                    Route::post('dispatch/{id}', 'dispatch')->name('dispatch');
+                    Route::post('cancel/{id}', 'cancel')->name('cancel');
+                    Route::post('bulk-action', 'bulkAction')->name('bulk.action');
                 });
             });
 
