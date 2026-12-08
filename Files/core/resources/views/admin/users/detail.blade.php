@@ -198,8 +198,13 @@
 
                             <div class="col-xl-3 col-md-6">
                                 <div class="form-group ">
-                                    <label>@lang('State')</label>
-                                    <input class="form-control" type="text" name="state" value="{{ $user->state }}">
+                                    <label>@lang('Province')</label>
+                                    <select class="form-control" name="state">
+                                        <option value="">@lang('Select a province')</option>
+                                        @foreach (['Alberta', 'British Columbia', 'Manitoba', 'New Brunswick', 'Newfoundland and Labrador', 'Nova Scotia', 'Ontario', 'Prince Edward Island', 'Quebec', 'Saskatchewan'] as $province)
+                                            <option value="{{ $province }}" @selected($user->state === $province)>{{ $province }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                             </div>
 
