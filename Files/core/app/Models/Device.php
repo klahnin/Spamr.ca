@@ -6,6 +6,7 @@ use App\Constants\Status;
 use App\Traits\FileExport;
 use App\Traits\GlobalStatus;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class Device extends Model
 {
@@ -76,6 +77,30 @@ class Device extends Model
         return $query->where('user_id', auth()->id());
     }
 
+    /**
+     * Devices that occupy a V2 pairing slot. A disconnected/revoked record is
+     * intentionally retained for audit purposes, but must not consume capacity.
+     */
+    public function scopeOccupiesV2Capacity($query, int $userId)
+    {
+        return $query
+            ->where('user_id', $userId)
+            ->whereNotNull('installation_id')
+            ->where('status', Status::ENABLE)
+            ->when(Schema::hasColumn('devices', 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
+            ->whereExists(function ($query) use ($userId) {
+                $query->selectRaw('1')
+                    ->from('personal_access_tokens')
+                    ->whereColumn('personal_access_tokens.device_id', 'devices.installation_id')
+                    ->where('personal_access_tokens.tokenable_type', User::class)
+                    ->where('personal_access_tokens.tokenable_id', $userId)
+                    ->where(function ($query) {
+                        $query->whereNull('personal_access_tokens.expires_at')
+                            ->orWhere('personal_access_tokens.expires_at', '>', now());
+                    });
+            });
+    }
+
     public function scopeAvailableForRent($query)
     {
         return $query->where('is_for_rent', true)
@@ -115,6 +140,44 @@ class Device extends Model
         }
 
         return count($carriers) === 1 ? trim($carriers[0]) : null;
+    }
+
+    /**
+     * Normalize current Android profile carrier data into the legacy campaign
+     * slot shape. V2 clients sync `sim_carriers`; older campaign code expected
+     * the deprecated `sim` payload and therefore showed an empty selector.
+     */
+    public function campaignSimSlots(): array
+    {
+        $slots = collect($this->sim ?? [])
+            ->map(function ($sim, $index) {
+                if (!is_array($sim)) {
+                    return null;
+                }
+
+                $name = trim((string) ($sim['name'] ?? $sim['carrier'] ?? $sim['carrier_name'] ?? $sim['operator'] ?? ''));
+                if ($name === '') {
+                    return null;
+                }
+
+                return [
+                    'slot' => $sim['slot'] ?? ((int) $index + 1),
+                    'name' => $name,
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($slots !== []) {
+            return $slots;
+        }
+
+        return collect($this->sim_carriers ?? [])
+            ->filter(fn ($carrier) => is_string($carrier) && trim($carrier) !== '')
+            ->values()
+            ->map(fn ($carrier, $index) => ['slot' => $index + 1, 'name' => trim($carrier)])
+            ->all();
     }
 
     public function updateHealthScore(): void

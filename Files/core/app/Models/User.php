@@ -141,6 +141,54 @@ class User extends Authenticatable
         return $this->hasMany(DeviceToken::class);
     }
 
+    public function devices()
+    {
+        return $this->hasMany(Device::class);
+    }
+
+    /** Number of active, owner-owned V2 installations that consume capacity. */
+    public function activeV2DeviceCount(): int
+    {
+        return Device::query()->occupiesV2Capacity($this->id)->count();
+    }
+
+    /**
+     * Rebuild the remaining V2 device capacity from the current plan and the
+     * authoritative device records. This heals stale legacy counters without
+     * counting revoked, removed, foreign, or non-V2 records.
+     */
+    public function syncAvailableDeviceLimit(): int
+    {
+        $plan = $this->activePlan();
+
+        if (!$plan) {
+            return (int) $this->available_device_limit;
+        }
+
+        if ((int) $plan->device_limit === Status::UNLIMITED) {
+            if ((int) $this->available_device_limit !== Status::UNLIMITED) {
+                $this->available_device_limit = Status::UNLIMITED;
+                $this->save();
+            }
+
+            return Status::UNLIMITED;
+        }
+
+        $remaining = max(0, (int) $plan->device_limit - $this->activeV2DeviceCount());
+        if ((int) $this->available_device_limit !== $remaining) {
+            $this->available_device_limit = $remaining;
+            $this->save();
+        }
+
+        return $remaining;
+    }
+
+    public function hasAvailableV2DeviceCapacity(): bool
+    {
+        return $this->syncAvailableDeviceLimit() === Status::UNLIMITED
+            || $this->available_device_limit > 0;
+    }
+
     public function kycVerification()
     {
         return $this->hasOne(KycVerification::class);
