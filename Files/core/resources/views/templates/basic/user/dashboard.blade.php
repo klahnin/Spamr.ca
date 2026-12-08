@@ -8,7 +8,7 @@
         <a href="{{ route('user.device.index', ['pair' => 1]) }}" class="btn btn--base status-action"><i class="las la-qrcode"></i> @lang('Pair a Device')</a>
     </div>
 
-    <div class="spamr-heading"><div><h2>@lang('Dashboard Overview')</h2><p>@lang('Real-time status of your linked Android SIM gateways and messaging queues.')</p></div><a href="{{ route('user.device.index', ['pair' => 1]) }}" class="pair-action"><i class="las la-qrcode"></i> @lang('Pair New Android Phone')</a></div>
+    <div class="spamr-heading"><div><h2>@lang('Dashboard Overview')</h2><p>@lang('Real-time status of your linked Android SIM gateways and messaging queues.')</p></div></div>
 
     <div class="spamr-metrics">
         @php $metrics = [ ['Total Device','total_device','las la-mobile','info','Linked SIM nodes'], ['Connected','connected_device','las la-check-circle','success','Online & ready'], ['Disconnected','disconnected_device','las la-times-circle','danger','Offline nodes'], ['Sent SMS','sent','las la-check-double','success','Successfully delivered'], ['Initiated','initiated','las la-paper-plane','info','Processing'], ['Scheduled','scheduled','las la-clock','primary','Queued'], ['Failed SMS','failed','las la-exclamation-triangle','danger','Needs attention'] ]; @endphp
