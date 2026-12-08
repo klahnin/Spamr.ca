@@ -18,7 +18,9 @@ class CheckStatus
     {
         if (Auth::check()) {
             $user = auth()->user();
-            if ($user->status  && $user->ev  && $user->sv) {
+            // Mobile OTP is disabled. Account access requires an active account
+            // and, where enabled, email verification only.
+            if ($user->status && $user->ev) {
                 return $next($request);
             } else {
                 if ($request->is('api/*')) {

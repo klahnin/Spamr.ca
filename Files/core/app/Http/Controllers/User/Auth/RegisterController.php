@@ -98,7 +98,8 @@ class RegisterController extends Controller
         $user->lastname  = $data['lastname'];
         $user->password  = Hash::make($data['password']);
         $user->ev = gs('ev') ? Status::NO : Status::YES;
-        $user->sv = gs('sv') ? Status::NO : Status::YES;
+        // Mobile OTP is disabled; registrations do not require a phone number.
+        $user->sv = Status::VERIFIED;
         $user->save();
 
         $adminNotification            = new AdminNotification();

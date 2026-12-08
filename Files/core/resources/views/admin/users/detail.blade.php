@@ -176,8 +176,8 @@
                                 <div class="form-group">
                                     <label>@lang('Mobile Number')</label>
                                     <div class="input-group ">
-                                        <span class="input-group-text mobile-code">+{{ $user->dial_code }}</span>
-                                        <input type="number" name="mobile" value="{{ $user->mobile }}" id="mobile" class="form-control checkUser" required>
+                                        <span class="input-group-text mobile-code">+1</span>
+                                        <input type="tel" name="mobile" value="{{ $user->mobile }}" id="mobile" class="form-control checkUser">
                                     </div>
                                 </div>
                             </div>
@@ -212,13 +212,9 @@
 
                             <div class="col-xl-3 col-md-6">
                                 <div class="form-group ">
-                                    <label>@lang('Country') <span class="text--danger">*</span></label>
-                                    <select name="country" class="form-control select2">
-                                        @foreach ($countries as $key => $country)
-                                            <option data-mobile_code="{{ $country->dial_code }}" value="{{ $key }}" @selected($user->country_code == $key)>
-                                                {{ __($country->country) }}</option>
-                                        @endforeach
-                                    </select>
+                                    <label>@lang('Country')</label>
+                                    <input type="text" class="form-control" value="Canada" readonly>
+                                    <input type="hidden" name="country" value="CA">
                                 </div>
                             </div>
 
@@ -229,12 +225,6 @@
                                 </div>
                             </div>
 
-                            <div class="col-md-6 col-12">
-                                <div class="form-group">
-                                    <label>@lang('Mobile Verification')</label>
-                                    <input type="checkbox" data-width="100%" data-onstyle="-success" data-offstyle="-danger" data-bs-toggle="toggle" data-on="@lang('Verified')" data-off="@lang('Unverified')" name="sv" @if ($user->sv) checked @endif>
-                                </div>
-                            </div>
                             @php($hasSubmittedCompliance = (bool) $user->complianceProfile)
                             @php($hasAdminComplianceOverride = (bool) $user->complianceOverride)
                             <div class="col-md-6 col-12">

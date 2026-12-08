@@ -105,29 +105,29 @@ class ManageUsersController extends Controller
     public function update(Request $request, $id)
     {
         $user = User::findOrFail($id);
-        $countryData = json_decode(file_get_contents(resource_path('views/partials/country.json')));
-        $countryArray   = (array)$countryData;
-        $countries      = implode(',', array_keys($countryArray));
-
-        $countryCode    = $request->country;
-        $country        = $countryData->$countryCode->country;
-        $dialCode       = $countryData->$countryCode->dial_code;
+        // Spamr accounts are currently provisioned for Canada only. Keep this
+        // server-side so a modified form cannot assign another calling code.
+        $countryCode = 'CA';
+        $country = 'Canada';
+        $dialCode = '1';
 
         $request->validate([
             'firstname' => 'required|string|max:40',
             'lastname' => 'required|string|max:40',
             'email' => 'required|email|string|max:40|unique:users,email,' . $user->id,
-            'mobile' => 'required|string|max:40',
-            'country' => 'required|in:' . $countries,
+            'mobile' => 'nullable|string|max:40',
         ]);
 
-        $exists = User::where('mobile', $request->mobile)->where('dial_code', $dialCode)->where('id', '!=', $user->id)->exists();
-        if ($exists) {
-            $notify[] = ['error', 'The mobile number already exists.'];
-            return back()->withNotify($notify);
+        $mobile = trim((string) $request->mobile);
+        if ($mobile !== '') {
+            $exists = User::where('mobile', $mobile)->where('dial_code', $dialCode)->where('id', '!=', $user->id)->exists();
+            if ($exists) {
+                $notify[] = ['error', 'The mobile number already exists.'];
+                return back()->withNotify($notify);
+            }
         }
 
-        $user->mobile = $request->mobile;
+        $user->mobile = $mobile !== '' ? $mobile : null;
         $user->firstname = $request->firstname;
         $user->lastname = $request->lastname;
         $user->email = $request->email;
@@ -141,7 +141,8 @@ class ManageUsersController extends Controller
         $user->country_code = $countryCode;
 
         $user->ev = $request->ev ? Status::VERIFIED : Status::UNVERIFIED;
-        $user->sv = $request->sv ? Status::VERIFIED : Status::UNVERIFIED;
+        // SMS/mobile verification is disabled; it must never gate account access.
+        $user->sv = Status::VERIFIED;
 
         $user->save();
 

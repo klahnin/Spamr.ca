@@ -32,10 +32,6 @@ class AuthorizationController extends Controller
             $type = 'email';
             $pageTitle = 'Verify Email';
             $notifyTemplate = 'EVER_CODE';
-        } elseif (!$user->sv) {
-            $type = 'sms';
-            $pageTitle = 'Verify Mobile Number';
-            $notifyTemplate = 'SVER_CODE';
         } else {
             return to_route('user.home');
         }
