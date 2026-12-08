@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V2;
 
 use App\Http\Controllers\Controller;
+use App\Constants\Status;
 use App\Models\ComplianceOverride;
 use App\Models\ComplianceProfile;
 use App\Models\Device;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 class DeviceSmsJobController extends Controller
@@ -25,10 +27,12 @@ class DeviceSmsJobController extends Controller
         }
 
         $rateKey = 'sms-job-claim:' . $device->id;
-        if (RateLimiter::tooManyAttempts($rateKey, config('sms_jobs.device_claims_per_minute'))) {
+        $ownerRateKey = 'sms-job-claim-owner:' . $device->user_id;
+        if (RateLimiter::tooManyAttempts($rateKey, config('sms_jobs.device_claims_per_minute')) || RateLimiter::tooManyAttempts($ownerRateKey, config('sms_jobs.owner_claims_per_minute'))) {
             return $this->rateLimited($rateKey);
         }
         RateLimiter::hit($rateKey, 60);
+        RateLimiter::hit($ownerRateKey, 60);
 
         $leaseToken = Str::random(64);
         $job = DB::transaction(function () use ($device, $leaseToken) {
@@ -36,13 +40,18 @@ class DeviceSmsJobController extends Controller
                 ->where('device_id', $device->id)
                 ->where('status', DeviceSmsJob::STATUS_CLAIMED)
                 ->where('lease_expires_at', '<=', now())
+                ->where('attempt_count', '>=', config('sms_jobs.max_attempts'))
                 ->update([
-                    'status' => DeviceSmsJob::STATUS_QUEUED,
-                    'lease_token_hash' => null,
-                    'lease_expires_at' => null,
-                    'claimed_at' => null,
+                    'status' => DeviceSmsJob::STATUS_FAILED,
+                    'outcome' => 'lease_exhausted',
+                    'completed_at' => now(),
                     'updated_at' => now(),
                 ]);
+            DeviceSmsJob::query()
+                ->where('device_id', $device->id)->where('status', DeviceSmsJob::STATUS_CLAIMED)
+                ->where('lease_expires_at', '<=', now())->where('attempt_count', '<', config('sms_jobs.max_attempts'))
+                ->where('expires_at', '>', now())
+                ->update(['status' => DeviceSmsJob::STATUS_QUEUED, 'lease_token_hash' => null, 'lease_expires_at' => null, 'claimed_at' => null, 'updated_at' => now()]);
 
             DeviceSmsJob::query()
                 ->where('device_id', $device->id)
@@ -50,7 +59,7 @@ class DeviceSmsJobController extends Controller
                 ->where('expires_at', '<=', now())
                 ->update(['status' => DeviceSmsJob::STATUS_EXPIRED, 'updated_at' => now()]);
 
-            $job = DeviceSmsJob::query()
+            $candidates = DeviceSmsJob::query()
                 ->where('device_id', $device->id)
                 ->where('status', DeviceSmsJob::STATUS_QUEUED)
                 ->where('expires_at', '>', now())
@@ -60,7 +69,16 @@ class DeviceSmsJobController extends Controller
                 })
                 ->orderBy('created_at')
                 ->lockForUpdate()
-                ->first();
+                ->get();
+
+            $job = $candidates->first(function (DeviceSmsJob $candidate) {
+                if (app(DeviceSmsJobService::class)->isSuppressed($candidate)) {
+                    $candidate->forceFill(['status' => DeviceSmsJob::STATUS_CANCELLED, 'outcome' => 'suppressed', 'completed_at' => now()])->save();
+                    app(DeviceSmsJobService::class)->audit($candidate, 'sms_job.cancelled_suppressed', []);
+                    return false;
+                }
+                return true;
+            });
 
             if (!$job) {
                 return null;
@@ -93,7 +111,7 @@ class DeviceSmsJobController extends Controller
                 'idempotency_key' => $job->idempotency_key,
                 'lease_token' => $leaseToken,
                 'lease_expires_at' => $job->lease_expires_at->toISOString(),
-                'payload' => $job->encrypted_payload,
+                'payload' => Arr::only($job->encrypted_payload, ['destination', 'message', 'tracking_url']),
             ],
         ]);
     }
@@ -107,14 +125,16 @@ class DeviceSmsJobController extends Controller
         }
 
         $rateKey = 'sms-job-ack:' . $device->id;
-        if (RateLimiter::tooManyAttempts($rateKey, config('sms_jobs.device_acknowledgements_per_minute'))) {
+        $ownerRateKey = 'sms-job-ack-owner:' . $device->user_id;
+        if (RateLimiter::tooManyAttempts($rateKey, config('sms_jobs.device_acknowledgements_per_minute')) || RateLimiter::tooManyAttempts($ownerRateKey, config('sms_jobs.owner_acknowledgements_per_minute'))) {
             return $this->rateLimited($rateKey);
         }
         RateLimiter::hit($rateKey, 60);
+        RateLimiter::hit($ownerRateKey, 60);
 
         $validator = Validator::make($request->all(), [
             'lease_token' => ['required', 'string', 'size:64'],
-            'outcome' => ['required', 'in:sent,failed'],
+            'outcome' => ['required', 'in:sent,failed,cancelled'],
             'failure_code' => ['nullable', 'string', 'max:80'],
         ]);
         if ($validator->fails()) {
@@ -155,7 +175,7 @@ class DeviceSmsJobController extends Controller
 
             $outcome = $validator->validated()['outcome'];
             $job->forceFill([
-                'status' => $outcome === 'sent' ? DeviceSmsJob::STATUS_SENT : DeviceSmsJob::STATUS_FAILED,
+                'status' => match ($outcome) { 'sent' => DeviceSmsJob::STATUS_SENT, 'cancelled' => DeviceSmsJob::STATUS_CANCELLED, default => DeviceSmsJob::STATUS_FAILED },
                 'outcome' => $outcome,
                 'failure_code' => $outcome === 'failed' ? ($validator->validated()['failure_code'] ?? 'unspecified') : null,
                 'completed_at' => now(),
@@ -184,6 +204,9 @@ class DeviceSmsJobController extends Controller
                 'success' => false, 'code' => 503,
                 'message' => 'SMS jobs are not enabled for this environment.',
             ], 503);
+        }
+        if ((int) $device->status !== Status::ENABLE) {
+            return response()->json(['success' => false, 'code' => 403, 'message' => 'This device is not active.'], 403);
         }
 
         $approved = ComplianceProfile::where('user_id', $device->user_id)->exists()
