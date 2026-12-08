@@ -112,6 +112,41 @@ class DeviceSmsJobContractTest extends TestCase
             ->assertForbidden()->assertJsonPath('message', 'This account is not approved for SMS jobs.');
     }
 
+    public function test_disabled_device_and_missing_ability_are_rejected(): void
+    {
+        [$user, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $device->forceFill(['status' => 0])->save();
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertForbidden();
+
+        $device->forceFill(['status' => 1])->save();
+        $missingAbility = $user->createToken('profile-only', ['device:profile:write']);
+        $missingAbility->accessToken->forceFill(['device_id' => $device->installation_id])->save();
+        $this->withToken($missingAbility->plainTextToken)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertForbidden();
+    }
+
+    public function test_suppression_cancels_queued_job_and_blocks_claim(): void
+    {
+        [, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $job = $this->enqueue($device, 'sms-suppressed');
+        app(DeviceSmsJobService::class)->suppress('+15555550123', 'stop');
+
+        $this->assertDatabaseHas('device_sms_jobs', ['id' => $job->id, 'status' => DeviceSmsJob::STATUS_CANCELLED]);
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertNoContent();
+        $this->assertDatabaseHas('device_sms_job_audits', ['device_sms_job_id' => $job->id, 'event' => 'sms_job.cancelled_suppressed']);
+    }
+
+    public function test_exhausted_expired_lease_is_failed_instead_of_requeued(): void
+    {
+        config(['sms_jobs.max_attempts' => 1]);
+        [, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $job = $this->enqueue($device, 'sms-exhausted');
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertOk();
+        $job->refresh()->forceFill(['lease_expires_at' => now()->subSecond()])->save();
+
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertNoContent();
+        $this->assertDatabaseHas('device_sms_jobs', ['id' => $job->id, 'status' => DeviceSmsJob::STATUS_FAILED, 'outcome' => 'lease_exhausted']);
+    }
+
     private function deviceWithToken(string $installationId): array
     {
         $user = new User();
