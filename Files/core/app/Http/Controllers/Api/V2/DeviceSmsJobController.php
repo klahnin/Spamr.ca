@@ -98,7 +98,7 @@ class DeviceSmsJobController extends Controller
         ]);
     }
 
-    public function acknowledge(Request $request, string $jobId)
+    public function acknowledge(Request $request, string $installationId, string $jobId)
     {
         /** @var Device $device */
         $device = $request->attributes->get('authenticated_device');

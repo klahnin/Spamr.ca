@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\DeviceSmsJobService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DeviceSmsJobContractTest extends TestCase
@@ -17,6 +18,12 @@ class DeviceSmsJobContractTest extends TestCase
     {
         parent::setUp();
         config(['sms_jobs.enabled' => true, 'sms_jobs.claim_lease_seconds' => 60]);
+        Schema::create('general_settings', function (Blueprint $table) {
+            $table->id();
+            $table->tinyInteger('maintenance_mode')->default(0);
+            $table->timestamps();
+        });
+        DB::table('general_settings')->insert(['maintenance_mode' => 0]);
 
         Schema::create('users', function (Blueprint $table) {
             $table->increments('id'); $table->string('username')->unique(); $table->string('email')->unique();
@@ -86,7 +93,7 @@ class DeviceSmsJobContractTest extends TestCase
 
         $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertNoContent();
 
-        $job->update(['lease_expires_at' => now()->subSecond()]);
+        $job->forceFill(['lease_expires_at' => now()->subSecond()])->save();
         $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/'.$job->id.'/ack', [
             'lease_token' => $claim['lease_token'], 'outcome' => 'sent',
         ])->assertStatus(409);
@@ -112,7 +119,7 @@ class DeviceSmsJobContractTest extends TestCase
         ComplianceProfile::create(['user_id' => $user->id]);
         $device = $this->makeDevice($user, $installationId);
         $access = $user->createToken('device', ['device:sms:jobs:read', 'device:sms:jobs:ack'], now()->addDay());
-        $access->accessToken->update(['device_id' => $installationId]);
+        $access->accessToken->forceFill(['device_id' => $installationId])->save();
         return [$user, $device, $access->plainTextToken];
     }
 
