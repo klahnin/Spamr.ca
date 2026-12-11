@@ -70,29 +70,6 @@
                             </ul>
                         </div>
                     </div>
-                    <div class="col-md-4 col-sm-6 col-xsm-6">
-                        <div class="footer-item wow fadeInDown" data-wow-duration="1">
-                            <h5 class="footer-item__title">
-                                @lang('Contact Info')
-                            </h5>
-                            <ul class="footer-menu">
-                                <li class="footer-menu__item">
-                                    <a href="https://www.google.com/maps?q={{ urlencode(@$contactContent->address) }}"
-                                        target="_blank" class="footer-menu__link"><i class="las la-map-marker-alt"></i>
-                                        {{ @$contactContent->address }}</a>
-                                </li>
-                                <li class="footer-menu__item"><a
-                                        href="tel:{{ @$contactContent->primary_phone_number }}"
-                                        class="footer-menu__link"><i class="las la-phone"></i>
-                                        {{ @$contactContent->primary_phone_number }}</a></li>
-                                <li class="footer-menu__item"><a
-                                        href="mailto:{{ @$contactContent->primary_email_address }}"
-                                        class="footer-menu__link"><i class="las la-envelope"></i>
-                                        {{ @$contactContent->primary_email_address }}</a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>
