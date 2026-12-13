@@ -14,7 +14,7 @@
 
     <link rel="stylesheet" href="{{ asset('assets/global/css/line-awesome.min.css') }}">
 
-    <link rel="stylesheet" href="{{ asset(activeTemplate(true) . 'css/main.css') }}">
+    <link rel="stylesheet" href="{{ asset(activeTemplate(true) . 'css/main.css') }}?v=20261117">
     <link rel="stylesheet" href="{{ asset(activeTemplate(true) . 'css/custom-select.css') }}">
     <link rel="stylesheet" href="{{ asset(activeTemplate(true) . 'css/slick.css') }}">
     <link rel="stylesheet" href="{{ asset(activeTemplate(true) . 'css/odometer.css') }}">

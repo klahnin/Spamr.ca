@@ -1,11 +1,6 @@
 @extends('admin.layouts.app')
 
-@push('style-lib')
-    @vite('resources/ts/dashboard.tsx')
-@endpush
-
 @section('panel')
-    <div data-react-dashboard data-dashboard-kind="admin" data-dashboard-name="{{ auth('admin')->user()->name }}" data-dashboard-detail="Your existing Blade administration tools stay in place while new dashboard modules can use React."></div>
     <section class="admin-dashboard-overview">
         <div class="admin-welcome-card">
             <div class="admin-welcome-icon"><i class="las la-shield-alt"></i></div>
@@ -19,7 +14,6 @@
 
         <div class="admin-section-heading">
             <div><h3>@lang('Platform overview')</h3><p>@lang('Live totals across your Spamr workspace')</p></div>
-            <button class="admin-cron-link" data-bs-toggle="modal" data-bs-target="#cronModal"><i class="las la-server"></i> @lang('Cron setup')</button>
         </div>
 
         <div class="admin-metric-grid admin-metric-grid--primary">
@@ -226,13 +220,7 @@
         </div>
     </div>
 
-    @include('admin.partials.cron_modal')
 @endsection
-@push('breadcrumb-plugins')
-    <button class="btn btn-outline--primary btn-sm" data-bs-toggle="modal" data-bs-target="#cronModal">
-        <i class="las la-server"></i>@lang('Cron Setup')
-    </button>
-@endpush
 
 @push('script-lib')
     <script src="{{ asset('assets/admin/js/vendor/apexcharts.min.js') }}"></script>
@@ -384,8 +372,6 @@
         .admin-welcome-action:hover { color:#fff; background:#db4318; }
         .admin-section-heading { display:flex; align-items:center; justify-content:space-between; margin:0 0 13px; }
         .admin-section-heading h3 { color:#102f5b; font-size:20px; font-weight:700; }
-        .admin-cron-link { border:1px solid #d5dfed; border-radius:9px; padding:8px 11px; background:#fff; color:#385173; font-size:11px; font-weight:600; }
-        .admin-cron-link:hover { border-color:#f05222; color:#f05222; }
         .admin-metric-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:11px; margin-bottom:11px; }
         .admin-metric-grid--primary { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:15px; }
         .admin-metric-card { display:flex; gap:11px; min-width:0; padding:16px; border:1px solid #dbe5f2; border-radius:14px; background:#fff; box-shadow:0 7px 18px rgba(41,73,121,.05); transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease; }

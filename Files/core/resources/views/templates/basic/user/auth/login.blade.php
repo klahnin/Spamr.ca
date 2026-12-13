@@ -4,10 +4,7 @@
 @endphp
 @extends('Template::layouts.frontend')
 @section('content')
-    <div class="account-section">
-        <div class="account-thumb">
-            <img class="fit-image" src="{{ frontendImage('auth', $authContent->auth_image,'1060x1080') }}" alt="tree">
-        </div>
+    <div class="account-section account-section--single">
         <div class="account-content">
             <form action="{{ route('user.login') }}" method="POST" class="account-form verify-gcaptcha disableSubmission">
                 @csrf
@@ -58,4 +55,11 @@
 @endsection
 
 @push('script-lib')
+@endpush
+
+@push('style')
+    <style>
+        .account-section--single .account-content { width: 100%; padding-inline: 40px; }
+        @media (max-width: 575px) { .account-section--single .account-content { padding-inline: 16px; } }
+    </style>
 @endpush

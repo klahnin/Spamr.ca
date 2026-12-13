@@ -38,10 +38,6 @@
             @foreach ($serviceElements as $serviceElement)
                 <div class="col-lg-4 col-md-6">
                     <div class="service-card wow fadeInDown" data-wow-duration="1">
-                        <span class="service-card__icon">
-                            <img src="{{ frontendImage('service', $serviceElement->data_values->icon_image, '100x100') }}"
-                                alt="message">
-                        </span>
                         <h6 class="service-card__title"> {{ __(@$serviceElement->data_values->title) }} </h6>
 
                         <p class="service-card__desc">{{ __(@$serviceElement->data_values->description) }}</p>
@@ -54,6 +50,10 @@
 
 @push('style')
     <style>
+        /* Ensure legacy feature-card markup never displays its icon. */
+        .service-card__icon,
+        .service-card img { display: none !important; }
+
         .spamr-dashboard-showcase-container { margin-top: 55px; }
         .spamr-dashboard-showcase {
             position: relative;

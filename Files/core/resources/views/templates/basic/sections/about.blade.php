@@ -16,8 +16,8 @@
                     <div class="section-heading  style-left">
                         <h3 class="section-heading__name">{{ __(@$aboutContent->title) }}</h3>
                         <h3 class="section-heading__title">{{ __(@$aboutContent->heading) }}</h3>
-                        <p class="section-heading__desc">{{ __(@$aboutContent->subheading) }}</p>
-                        <p class="section-heading__desc mt-3">{{ __(@$aboutContent->description) }}</p>
+                        <p class="section-heading__desc">Spamr gives businesses the tools to run transparent, high-performance SMS campaigns through their own connected devices and verified sender identities.</p>
+                        <p class="section-heading__desc mt-3">Build opt-in contact lists, launch targeted campaigns, monitor delivery and engagement, and keep a clear record of consent with that all from one platform. No anonymous blasting, no hidden practices: just direct communication built for legitimate businesses and accountable growth.</p>
                     </div>
 
 

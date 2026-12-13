@@ -10,10 +10,6 @@
             <div class="plan-card wow fadeInDown" data-wow-duration="1">
                 <div class="plan-card__header">
                     <div class="plan-card__top">
-                        <span class="plan-card__icon">
-                            <img src="{{ getImage(getFilePath('plan') . '/' . @$plan->image, getFileSize('plan')) }}"
-                                alt="image" class="plugin_bg">
-                        </span>
                         <h4 class="plan-card__price">
                             {{ gs('cur_sym') . showAmount($plan->price, currencyFormat: false) }}
                         </h4>
@@ -131,6 +127,13 @@
         </div>
     @endforeach
 </div>
+
+@push('style')
+    <style>
+        .plan-card__top { justify-content: center; }
+        .plan-card__price { width: 100%; text-align: center; }
+    </style>
+@endpush
 
 @push('modal')
     <div class="modal custom--modal fade modal-lg" id="purchaseModal">

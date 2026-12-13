@@ -5,10 +5,7 @@
 @extends('Template::layouts.frontend')
 @section('content')
     @if (gs('registration'))
-        <div class="account-section">
-            <div class="account-thumb">
-                <img class="fit-image" src="{{ frontendImage('auth', $authContent->auth_image,'1060x1080') }}" alt="tree">
-            </div>
+        <div class="account-section account-section--single">
             <div class="account-content">
                 <form action="{{ route('user.register') }}" method="POST" class="account-form verify-gcaptcha disableSubmission">
                     @csrf
@@ -117,6 +114,13 @@
 @endsection
 
 @if (gs('registration'))
+
+    @push('style')
+        <style>
+            .account-section--single .account-content { width: 100%; padding-inline: 40px; }
+            @media (max-width: 575px) { .account-section--single .account-content { padding-inline: 16px; } }
+        </style>
+    @endpush
 
     @if (gs('secure_password'))
         @push('script-lib')

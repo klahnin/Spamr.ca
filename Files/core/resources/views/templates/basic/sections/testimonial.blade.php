@@ -8,7 +8,7 @@
         <div class="section-heading wow fadeInDown" data-wow-duration="1">
             <p class="section-heading__name">{{ __(@$content->data_values->title) }}</p>
             <h3 class="section-heading__title">{{ __(@$content->data_values->heading) }}</h3>
-            <p class="section-heading__desc">{{ __(@$content->data_values->subheading) }}</p>
+            <p class="section-heading__desc">Hear from our satisfied clients about their success with Spamr!</p>
         </div>
         <div class="testimonial-slider">
             @foreach ($elements as $item)
