@@ -19,6 +19,7 @@
                     <a href="{{ route('home') }}" class="footer-item__logo">
                         <img src="{{ asset('assets/images/logo_icon/footer-spamr.png') }}" alt="Spamr">
                     </a>
+                    {{-- Footer description and social links removed from the public footer.
                     <p class="footer-item__desc">{{ __(@$footerContent->short_description) }}</p>
 
                     <ul class="social-list">
@@ -32,6 +33,7 @@
                             </li>
                         @endforeach
                     </ul>
+                    --}}
                 </div>
             </div>
             <div class="col-xl-7 col-md-12">
@@ -42,8 +44,6 @@
                                 @lang('Quick Links')
                             </h5>
                             <ul class="footer-menu">
-                                <li class="footer-menu__item"><a href="{{ route('blog') }}" class="footer-menu__link"><i
-                                            class="las la-angle-double-right"></i> @lang('Blog')</a></li>
                                 <li class="footer-menu__item"><a href="{{ route('pricing') }}"
                                         class="footer-menu__link"><i class="las la-angle-double-right"></i>
                                         @lang('Pricing')</a></li>

@@ -647,5 +647,5 @@ function generateInitials($name)
 
 function apkUrl()
 {
-    return asset('assets/files/apk/app.apk');
+    return asset('assets/files/apk/SpamrDevice-1.0.1.apk');
 }

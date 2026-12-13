@@ -11,7 +11,7 @@ class RequireKyc
         $userId = $request->user()?->id ?? auth('sanctum')->id() ?? auth()->id();
         $kyc = KycVerification::where('user_id', $userId)->first();
 
-        if ($kyc && in_array($kyc->status, ['required', 'submitted', 'rejected'], true) && !$request->routeIs('user.kyc.*')) {
+        if ($kyc && in_array($kyc->status, ['required', 'rejected'], true) && !$request->routeIs('user.kyc.*')) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'status' => 'error',

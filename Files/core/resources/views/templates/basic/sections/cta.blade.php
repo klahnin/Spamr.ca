@@ -3,28 +3,57 @@
     $ctaElements = @getContent('cta.element', orderById: true);
 @endphp
 
+@push('style')
+    <style>
+        /* Crop the wide phone artwork inside the CTA panel and anchor it on its lower edge. */
+        .cta-wrapper {
+            overflow: hidden;
+        }
+
+        .cta-thumb {
+            align-items: flex-end;
+            display: flex;
+            height: 420px;
+            justify-content: center;
+            margin-bottom: 0;
+        }
+
+        .cta-thumb img {
+            max-width: none;
+            transform: translateY(52px);
+            width: 165%;
+        }
+
+        .apk-download-link {
+            display: block;
+            max-width: 240px;
+        }
+
+        .apk-download-link img {
+            display: block;
+            width: 100%;
+        }
+
+        .cta-copy p + p {
+            margin-top: 12px;
+        }
+    </style>
+@endpush
+
 <section class="cta-section my-120" id="app">
     <div class="container">
         <div class="cta-wrapper">
             <div class="row align-items-center justify-content-between gy-4">
                 <div class="col-lg-6">
                     <div class="cta-content wow fadeInLeft" data-wow-duration="1">
-                        <div class="section-heading style-left">
-                            <p class="section-heading__name">{{ __(@$ctaContent->title) }}</p>
-                            <h3 class="section-heading__title">{{ __(@$ctaContent->heading) }}</h3>
-                            <p class="section-heading__desc">{{ __(@$ctaContent->subheading) }}</p>
+                        <div class="section-heading style-left cta-copy">
+                            <p class="section-heading__desc">Spamr gives businesses the tools to run transparent, high-performance SMS campaigns through their own connected devices and verified sender identities.</p>
+                            <p class="section-heading__desc">Build opt-in contact lists, launch targeted campaigns, monitor delivery and engagement, and keep a clear record of consent with that all from one platform. No anonymous blasting, no hidden practices: just direct communication built for legitimate businesses and accountable growth.</p>
                         </div>
 
                         <div class="cta-download-wrapper wow fadeInRight" data-wow-duration="1">
-                            <a target="_blank" href="{{ @$ctaContent->playstore_url }}" class="cta-download playstore">
-                                <div class="cta-download__icon">
-                                    <img src="{{ getImage(activeTemplate(true) . 'images/playstore.png', '32x33') }}"
-                                        alt="playstore">
-                                </div>
-                                <div class="cta-download__content">
-                                    <p class="cta-download__title">@lang('GET IN NOW')</p>
-                                    <p class="cta-download__name">@lang('Google Play')</p>
-                                </div>
+                            <a href="{{ apkUrl() }}" download class="apk-download-link">
+                                <img src="{{ asset('assets/images/android-apk-download.png') }}" alt="Download Android APK">
                             </a>
                         </div>
                     </div>

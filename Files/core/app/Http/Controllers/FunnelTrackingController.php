@@ -20,8 +20,31 @@ class FunnelTrackingController extends Controller
     {
         $link = FunnelLink::with('funnel.domain')->where('token_hash', hash('sha256', $linkToken))->where('is_active', true)->firstOrFail();
         $funnel = $link->funnel;
-        abort_unless($funnel && $funnel->is_active && $funnel->domain?->verified_at, 404);
-        $this->assertApprovedDestination($funnel);
+        abort_unless($funnel && $funnel->is_active, 404);
+        if ($funnel->tracking_mode === 'platform') {
+            $this->assertSafeDestination($funnel);
+        } else {
+            abort_unless($funnel->domain?->verified_at, 404);
+            $this->assertApprovedDestination($funnel);
+        }
+
+        return $this->recordClickAndRedirect($link, $request, $recipientToken);
+    }
+
+    /** Spamr-hosted links are click trackers for any public HTTP(S) landing page. */
+    public function platformRedirect(Request $request, string $slug, ?string $recipientToken = null)
+    {
+        $link = FunnelLink::with('funnel.domain')->where('slug', $slug)->where('is_active', true)->firstOrFail();
+        $funnel = $link->funnel;
+        abort_unless($funnel && $funnel->is_active && $funnel->tracking_mode === 'platform', 404);
+        $this->assertSafeDestination($funnel);
+
+        return $this->recordClickAndRedirect($link, $request, $recipientToken);
+    }
+
+    private function recordClickAndRedirect(FunnelLink $link, Request $request, ?string $recipientToken)
+    {
+        $funnel = $link->funnel;
 
         FunnelClickEvent::create([
             'funnel_link_id' => $link->id,
@@ -30,8 +53,7 @@ class FunnelTrackingController extends Controller
             'clicked_at' => now(),
         ]);
 
-        $separator = str_contains($funnel->landing_url, '?') ? '&' : '?';
-        return redirect()->away($funnel->landing_url . $separator . 'sp_funnel=' . urlencode($funnel->public_id));
+        return $this->redirectToLandingPage($funnel);
     }
 
     /** Serve a customer-owned CNAME host, e.g. go.pineapple.cc/s/summer/token. */
@@ -43,20 +65,13 @@ class FunnelTrackingController extends Controller
         abort_unless(strtolower($request->getHost()) === $funnel->domain->hostname, 404);
         $this->assertApprovedDestination($funnel);
 
-        FunnelClickEvent::create([
-            'funnel_link_id' => $link->id,
-            'recipient_hash' => $recipientToken ? hash('sha256', $recipientToken) : null,
-            'visitor_hash' => hash('sha256', $link->id . '|' . (string) $request->ip() . '|' . now()->format('Y-m-d')),
-            'clicked_at' => now(),
-        ]);
-
-        $separator = str_contains($funnel->landing_url, '?') ? '&' : '?';
-        return redirect()->away($funnel->landing_url . $separator . 'sp_funnel=' . urlencode($funnel->public_id));
+        return $this->recordClickAndRedirect($link, $request, $recipientToken);
     }
 
     public function script(string $publicId)
     {
         $funnel = Funnel::with('domain')->where('public_id', $publicId)->where('is_active', true)->firstOrFail();
+        abort_unless($funnel->tracking_mode === 'branded' && $funnel->domain?->verified_at, 404);
         $endpoint = route('funnels.track');
         $script = "(()=>{const e='" . addslashes($endpoint) . "',f='" . addslashes($funnel->public_id) . "',v=localStorage.getItem('spamr_fv')||crypto.randomUUID();localStorage.setItem('spamr_fv',v);const p=x=>({method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(x),keepalive:true});const s=(t,d={})=>fetch(e,p({funnel:f,event:t,visitor:v,...d}));s('page_view');let m=0;addEventListener('scroll',()=>{let d=Math.round(100*(scrollY+innerHeight)/document.documentElement.scrollHeight);if(d>=m+25){m=d;s('scroll',{scroll_depth:d})}});document.addEventListener('click',a=>{if(a.target.closest('button,a'))s('button_click')});document.addEventListener('focusin',a=>{if(a.target.closest('form'))s('form_start')});document.addEventListener('submit',a=>{if(a.target.closest('form'))s('form_submit')});window.Spamr={track:(t,d={})=>s(t,d),trackLead:(fields={})=>fetch(e+'/lead',p({funnel:f,visitor:v,fields}))};})();";
         return response($script, 200, ['Content-Type' => 'application/javascript; charset=UTF-8', 'Cache-Control' => 'public, max-age=300']);
@@ -86,6 +101,7 @@ class FunnelTrackingController extends Controller
     private function authorizedFunnel(Request $request, string $publicId): Funnel
     {
         $funnel = Funnel::with('domain')->where('public_id', $publicId)->where('is_active', true)->firstOrFail();
+        abort_unless($funnel->tracking_mode === 'branded' && $funnel->domain?->verified_at, 403, 'Tracking origin is not verified.');
         $originHost = strtolower((string) parse_url((string) $request->header('Origin'), PHP_URL_HOST));
         abort_unless($originHost !== '' && $this->isApprovedHost($funnel->domain->hostname, $originHost) && $funnel->domain->verified_at, 403, 'Tracking origin is not verified.');
         return $funnel;
@@ -95,6 +111,19 @@ class FunnelTrackingController extends Controller
     {
         $host = strtolower((string) parse_url($funnel->landing_url, PHP_URL_HOST));
         abort_unless($this->isApprovedHost($funnel->domain->hostname, $host), 404);
+    }
+
+    private function assertSafeDestination(Funnel $funnel): void
+    {
+        $scheme = strtolower((string) parse_url($funnel->landing_url, PHP_URL_SCHEME));
+        $host = (string) parse_url($funnel->landing_url, PHP_URL_HOST);
+        abort_unless(in_array($scheme, ['http', 'https'], true) && $host !== '', 404);
+    }
+
+    private function redirectToLandingPage(Funnel $funnel)
+    {
+        $separator = str_contains($funnel->landing_url, '?') ? '&' : '?';
+        return redirect()->away($funnel->landing_url . $separator . 'sp_funnel=' . urlencode($funnel->public_id));
     }
 
     private function cors($response, Request $request)

@@ -17,6 +17,7 @@
             <h3 class="section-heading__title">{{ __(@$planContent->heading) }}</h3>
             <p class="section-heading__desc">{{ __(@$planContent->subheading) }}</p>
         </div>
+        {{-- Bitcoin promotional card removed from the public pricing section.
         <aside class="bitcoin-payment-card wow fadeInUp" data-wow-duration="1" aria-labelledby="bitcoin-payment-title">
             <div class="bitcoin-payment-card__icon" aria-hidden="true"><i class="fab fa-bitcoin"></i></div>
             <div class="bitcoin-payment-card__content">
@@ -30,6 +31,7 @@
                 <small id="bitcoinPriceStatus">BTC / CAD</small>
             </div>
         </aside>
+        --}}
         @include('Template::partials.plan')
     </div>
 </section>

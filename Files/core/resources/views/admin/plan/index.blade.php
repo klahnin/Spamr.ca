@@ -85,17 +85,23 @@
                                             @php echo $plan->statusBadge @endphp
                                         </td>
                                         <td>
-                                            <button type="button" class="btn btn-sm btn-outline--primary ms-1 editBtn" data-plan='@json($plan)' data-image="{{ getImage(getFilePath('plan') . '/' . $plan->image, getFileSize('plan')) }}">
+                                            <button type="button" class="btn btn-sm btn-outline--primary ms-1 editBtn" data-bs-toggle="modal" data-bs-target="#modal" data-plan='@json($plan)' data-image="{{ getImage(getFilePath('plan') . '/' . $plan->image, getFileSize('plan')) }}">
                                                 <i class="la la-pen"></i> @lang('Edit')
                                             </button>
                                             @if ($plan->status == Status::ENABLE)
-                                                <button class="btn btn-sm btn-outline--danger confirmationBtn ms-1" data-question="@lang('Are you sure to disable this plan?')" data-action="{{ route('admin.plan.status', $plan->id) }}">
-                                                    <i class="la la-eye-slash"></i>@lang('Disable')
-                                                </button>
+                                                <form method="POST" action="{{ route('admin.plan.status', $plan->id) }}" class="d-inline">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline--danger ms-1" onclick="return confirm('@lang('Are you sure to disable this plan?')')">
+                                                        <i class="la la-eye-slash"></i>@lang('Disable')
+                                                    </button>
+                                                </form>
                                             @else
-                                                <button class="btn btn-sm btn-outline--success confirmationBtn ms-1" data-question="@lang('Are you sure to enable this plan?')" data-action="{{ route('admin.plan.status', $plan->id) }}">
-                                                    <i class="la la-eye"></i>@lang('Enable')
-                                                </button>
+                                                <form method="POST" action="{{ route('admin.plan.status', $plan->id) }}" class="d-inline">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-sm btn-outline--success ms-1" onclick="return confirm('@lang('Are you sure to enable this plan?')')">
+                                                        <i class="la la-eye"></i>@lang('Enable')
+                                                    </button>
+                                                </form>
                                             @endif
                                         </td>
                                     </tr>
@@ -250,13 +256,12 @@
             })
 
             $('.editBtn').on('click', function() {
-                var url = $(this).data('url');
                 var plan = $(this).data('plan');
                 var action = "{{ route('admin.plan.update', ':id') }}";
 
                 $modal.find('form').attr('action', action.replace(":id", plan.id));
                 $modal.find('.modal-title').text("@lang('Edit Plan')")
-                $modal.find('form').attr('action', url);
+                bootstrap.Modal.getOrCreateInstance($modal[0]).show();
                 $modal.find('input[name=name]').val(plan.name);
                 $modal.find('input[name=title]').val(plan.title);
                 $modal.find('input[name=price]').val(parseFloat(plan.price).toFixed(2));
@@ -281,28 +286,15 @@
 
                 $modal.find('.image-upload-preview').css('background-image', `url(${$(this).data('image')})`);
 
-                if (plan.api_available) {
-                    $modal.find('input[name=api_available]').bootstrapToggle('on');
-                } else {
-                    $modal.find('input[name=api_available]').bootstrapToggle('off');
-                }
-
-                if (plan.scheduled_sms) {
-                    $modal.find('input[name=scheduled_sms]').bootstrapToggle('on');
-                } else {
-                    $modal.find('input[name=scheduled_sms]').bootstrapToggle('off');
-                }
-                if (plan.campaign) {
-                    $modal.find('input[name=campaign]').bootstrapToggle('on');
-                } else {
-                    $modal.find('input[name=campaign]').bootstrapToggle('off');
-                }
-                if (plan.funnels_available) {
-                    $modal.find('input[name=funnels_available]').bootstrapToggle('on');
-                } else {
-                    $modal.find('input[name=funnels_available]').bootstrapToggle('off');
-                }
-                $modal.modal('show');
+                ['api_available', 'scheduled_sms', 'campaign', 'funnels_available'].forEach(function(name) {
+                    var $toggle = $modal.find('input[name=' + name + ']');
+                    var enabled = Boolean(Number(plan[name]));
+                    if (typeof $.fn.bootstrapToggle === 'function') {
+                        $toggle.bootstrapToggle(enabled ? 'on' : 'off');
+                    } else {
+                        $toggle.prop('checked', enabled);
+                    }
+                });
             });
 
             $('.add-btn').on('click', function() {
@@ -313,7 +305,7 @@
                 $modal.find('.limit_input').attr('readonly', false);
                 var action = "{{ route('admin.plan.store') }}";
                 $modal.find('form').attr('action', action);
-                $modal.modal('show');
+                bootstrap.Modal.getOrCreateInstance($modal[0]).show();
             });
 
         })(jQuery);

@@ -63,7 +63,10 @@ class GroupController extends Controller
         $group->name    = $request->name;
         $group->save();
 
-        $user->subtractLimitCounter('available_group_limit');
+        // Editing a group must not consume another group slot.
+        if (!$id) {
+            $user->subtractLimitCounter('available_group_limit');
+        }
 
         $notify[] = ['success', $message];
         return back()->withNotify($notify);
@@ -91,25 +94,27 @@ class GroupController extends Controller
             return back()->withNotify($notify);
         }
 
-        $contactId = [];
-
         $validContacts = Contact::belongsToUser()
             ->whereIn('id', $request->contacts)
-            ->pluck('id')
-            ->toArray();
+            ->pluck('id');
 
-        foreach ($validContacts as $contact) {
-            $groupContact = GroupContact::where('group_id', $request->group_id)->where('contact_id', $contact)->exists();
-            if (!$groupContact) {
-                $contactId[] = $contact;
+        $added = 0;
+        foreach ($validContacts as $contactId) {
+            $membership = GroupContact::where('group_id', $group->id)
+                ->where('contact_id', $contactId)
+                ->first();
+
+            if (!$membership) {
+                $membership = new GroupContact();
+                $membership->user_id = auth()->id();
+                $membership->group_id = $group->id;
+                $membership->contact_id = $contactId;
+                $membership->save();
+                $added++;
             }
         }
-        $group->contact()->attach($contactId, [
-            'user_id'    => auth()->id(),
-            'created_at' => now()
-        ]);
 
-        $notify[] = ['success', "Contact added successfully"];
+        $notify[] = ['success', $added ? "$added contact(s) added successfully" : 'Selected contacts are already in this group'];
         return back()->withNotify($notify);
     }
 
@@ -190,7 +195,10 @@ class GroupController extends Controller
 
     public function status($id)
     {
-        Group::belongsToUser()->findOrFail($id);
-        return Group::changeStatus($id);
+        $group = Group::belongsToUser()->findOrFail($id);
+        $group->status = $group->status == Status::ENABLE ? Status::DISABLE : Status::ENABLE;
+        $group->save();
+
+        return back()->withNotify([['success', 'Group status changed successfully']]);
     }
 }

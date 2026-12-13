@@ -68,9 +68,6 @@
                         </li>
 
                         <li class="nav-item">
-                            <a class="nav-link {{ menuActive('blog') }}" href="{{ route('blog') }}">@lang('Blog')</a>
-                        </li>
-                        <li class="nav-item">
                             <a class="nav-link {{ menuActive('contact') }}" href="{{ route('contact') }}">@lang('Contact')</a>
                         </li>
                         @auth

@@ -25,6 +25,6 @@ class KycController extends Controller {
         Storage::delete(array_filter([$kyc->id_document_path,$kyc->selfie_path,$kyc->business_document_path,$kyc->director_id_document_path]));
         $data = $type === 'individual' ? $request->only('legal_name','date_of_birth','residential_address') : $request->only('legal_entity_name','incorporation_number','registered_address','beneficial_owners');
         $kyc->update(['status'=>'submitted','verification_type'=>$type,'verification_data'=>$data,'id_document_path'=>$type==='individual' ? $request->file('id_front')->store('kyc/'.auth()->id(),'local') : null,'selfie_path'=>$type==='individual' ? $request->file('id_back')->store('kyc/'.auth()->id(),'local') : null,'business_document_path'=>$type==='business' ? $request->file('business_document')->store('kyc/'.auth()->id(),'local') : null,'director_id_document_path'=>$type==='business' ? $request->file('director_id_document')->store('kyc/'.auth()->id(),'local') : null,'submitted_at'=>now(),'consent_at'=>now(),'admin_note'=>null,'reviewed_by'=>null,'reviewed_at'=>null]);
-        return back()->withNotify([['success','Verification submitted for manual review.']]);
+        return redirect()->to(url('/#pricing'))->withNotify([['success','Verification submitted for manual review. Choose a plan to continue.']]);
     }
 }

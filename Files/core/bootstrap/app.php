@@ -13,6 +13,7 @@ use App\Http\Middleware\RedirectIfAdmin;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\RedirectIfNotAdmin;
 use App\Http\Middleware\RegistrationStep;
+use App\Http\Middleware\SiteAccessGate;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -63,6 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\LanguageMiddleware::class,
             \App\Http\Middleware\ActiveTemplateMiddleware::class,
+            SiteAccessGate::class,
         ]);
 
         $middleware->alias([
@@ -96,7 +98,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->preventRequestForgery(
-            except: ['user/deposit', 'ipn*']
+            // Funnel collectors are called from a customer's verified external
+            // domain. Their controller validates the Origin before accepting
+            // an event, so they must not require this app's browser session.
+            except: ['user/deposit', 'ipn*', 'f/track', 'f/track/lead']
         );
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -20,11 +20,12 @@
                                         <td>{{ __(@$contacts->firstItem() + $loop->index) }}</td>
                                         <td>+{{ @$contact->contact?->dial_code . @$contact->contact?->mobile }}</td>
                                         <td>
-                                            <button type="button" class="btn btn--sm btn-outline-danger confirmationBtn"
-                                                data-question="@lang('Are you sure to remove this contact from the contact?')"
-                                                data-action="{{ route('user.group.delete.contact', $contact->id) }}">
-                                                <i class="la la-trash"></i> @lang('Remove')
-                                            </button>
+                                            <form method="POST" action="{{ route('user.group.delete.contact', $contact->id) }}" class="d-inline">
+                                                @csrf
+                                                <button type="submit" class="btn btn--sm btn-outline-danger" onclick="return confirm('@lang('Remove this contact from the group?')')">
+                                                    <i class="la la-trash"></i> @lang('Remove')
+                                                </button>
+                                            </form>
                                         </td>
                                     </tr>
                                 @empty
@@ -153,7 +154,7 @@
                     complete: function(e) {
                         $("#importModal").find(".modal-header").removeClass('animate-border');
                         $("#importModal").modal('hide');
-                        setInterval(() => {
+                        setTimeout(() => {
                             location.reload();
                         }, 2000);
                     },

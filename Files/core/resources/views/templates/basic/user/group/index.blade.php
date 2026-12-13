@@ -65,19 +65,19 @@
                                                     <i class="las la-eye me-1"></i> @lang('View Contact')
                                                 </a>
                                                 @if ($group->status == Status::DISABLE)
-                                                    <button type="button"
-                                                        class="btn btn--outline-success btn--sm  confirmationBtn"
-                                                        data-action="{{ route('user.group.status', $group->id) }}"
-                                                        data-question="@lang('Are you sure to active this group?')">
-                                                        <i class="la la-eye me-1"></i>@lang('Active')
-                                                    </button>
+                                                    <form method="POST" action="{{ route('user.group.status', $group->id) }}" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn--outline-success btn--sm" onclick="return confirm('@lang('Are you sure to activate this group?')')">
+                                                            <i class="la la-eye me-1"></i>@lang('Active')
+                                                        </button>
+                                                    </form>
                                                 @else
-                                                    <button type="button"
-                                                        class="btn btn--outline-danger btn--sm confirmationBtn"
-                                                        data-action="{{ route('user.group.status', $group->id) }}"
-                                                        data-question="@lang('Are you sure to inactive this group?')">
-                                                        <i class="la la-eye-slash me-1"></i>@lang('Inactive')
-                                                    </button>
+                                                    <form method="POST" action="{{ route('user.group.status', $group->id) }}" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn--outline-danger btn--sm" onclick="return confirm('@lang('Are you sure to deactivate this group?')')">
+                                                            <i class="la la-eye-slash me-1"></i>@lang('Inactive')
+                                                        </button>
+                                                    </form>
                                                 @endif
                                             </div>
                                         </td>

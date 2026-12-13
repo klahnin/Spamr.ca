@@ -8,7 +8,7 @@
         <div class="col-lg-12">
             <div class="card custom--card">
                 <div class="card-body">
-                    <form method="POST" method="POST" id="message-form" enctype="multipart/form-data">
+                    <form method="POST" action="{{ route('user.sms.send.submit') }}" id="message-form" enctype="multipart/form-data">
                         @csrf
                         <div class="row">
                             <div class="col-lg-6">
@@ -17,7 +17,7 @@
                                     <select name="device" class="form-control form--control select2--dropdown" required>
                                         <option value="" selected disabled>@lang('Please Select One')</option>
                                         @foreach ($allDevice as $device)
-                                            <option value="{{ $device->id }}" data-sim='@json($device->sim)'>
+                                            <option value="{{ $device->id }}" data-sim='@json($device->send_sim_slots)'>
                                                 {{ __($device->device_name) }}-{{ __($device->device_model) }}</option>
                                         @endforeach
                                     </select>
@@ -180,11 +180,11 @@
 
             $form = $('#message-form');
             $("select[name=device]").on('change', function(e) {
-                let sim = $("select[name=device]").find('option:selected').data('sim');
+                let sim = $("select[name=device]").find('option:selected').data('sim') || [];
                 let html = "<option value='' selected disabled>@lang('Please select one')</option>";
-                sim.forEach((element, index) => {
+                sim.forEach((element) => {
                     html +=
-                        `<option value="${index}">${element.slot}-${element.name}</option>`
+                        `<option value="${element.slot}">${element.slot}-${element.name}</option>`
                 });
                 $("select[name=sim]").html(html)
             });

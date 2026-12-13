@@ -19,10 +19,10 @@
         <div>
             <span class="funnels-eyebrow">Permission-based measurement</span>
             <h3>Domain Analytics &amp; Tracking</h3>
-            <p>Verify a domain, create branded campaign links, and measure consent-safe engagement without sharing hosting credentials.</p>
+            <p>Create a Spamr-hosted tracking link for any HTTP/HTTPS landing page, or verify a domain for branded links and on-page analytics.</p>
         </div>
         <div class="funnels-hero__meta">
-            <span><i class="las la-shield-alt"></i> Verified origins only</span>
+            <span><i class="las la-link"></i> Hosted click tracking</span>
             <span><i class="las la-lock"></i> Sensitive fields blocked</span>
         </div>
     </section>
@@ -77,7 +77,7 @@
         <div class="col-lg-7">
             <section class="analytics-panel h-100">
                 <div class="panel-heading">
-                    <div><span class="panel-kicker">Step 2</span><h5>Create an external-hosted funnel</h5></div>
+                    <div><span class="panel-kicker">Step 2</span><h5>Create a tracked funnel</h5></div>
                     <i class="las la-route panel-icon"></i>
                 </div>
                 <form method="POST" action="{{ route('user.funnels.store') }}">
@@ -85,8 +85,9 @@
                     <div class="row g-3">
                         <div class="col-md-6"><label class="form-label">Funnel name</label><input class="form-control form--control" name="name" placeholder="Winter membership offer" required></div>
                         <div class="col-md-6"><label class="form-label">Goal</label><select class="form-select form--control" name="goal_type"><option value="lead">Lead</option><option value="signup">Sign-up</option><option value="purchase">Purchase</option><option value="appointment">Appointment</option></select></div>
-                        <div class="col-12"><label class="form-label">Verified domain</label><select class="form-select form--control" name="funnel_domain_id" required><option value="">Select a verified domain</option>@foreach($domains->whereNotNull('verified_at') as $domain)<option value="{{ $domain->id }}">{{ $domain->hostname }}</option>@endforeach</select></div>
-                        <div class="col-12"><label class="form-label">Landing-page URL</label><input class="form-control form--control" name="landing_url" placeholder="https://offers.example.com/winter-membership" required></div>
+                        <div class="col-12"><label class="form-label">Tracking method</label><select id="tracking-mode" class="form-select form--control" name="tracking_mode"><option value="platform">Spamr hosted link — any website (click analytics)</option><option value="branded">Verified domain — branded link + page analytics</option></select><small class="text-muted d-block mt-1">Hosted links record clicks and redirect visitors. On-page analytics and lead capture require a verified domain you control.</small></div>
+                        <div id="branded-domain-field" class="col-12 d-none"><label class="form-label">Verified domain</label><select id="funnel-domain-id" class="form-select form--control" name="funnel_domain_id"><option value="">Select a verified domain</option>@foreach($domains->whereNotNull('verified_at') as $domain)<option value="{{ $domain->id }}">{{ $domain->hostname }}</option>@endforeach</select></div>
+                        <div class="col-12"><label class="form-label">Landing-page URL</label><input class="form-control form--control" name="landing_url" placeholder="https://any-client-website.com/offer" required></div>
                     </div>
                     <button class="btn btn--base mt-3">Generate tracking link</button>
                 </form>
@@ -104,12 +105,12 @@
                 <div class="funnel-list mt-4">
                     @forelse($funnels as $funnel)
                         <article class="funnel-row">
-                            <div><strong>{{ $funnel->name }}</strong><span>{{ ucfirst($funnel->goal_type) }} · {{ $funnel->domain?->hostname }}</span></div>
+                            <div><strong>{{ $funnel->name }}</strong><span>{{ ucfirst($funnel->goal_type) }} · {{ $funnel->tracking_mode === 'platform' ? 'Spamr hosted click tracking' : $funnel->domain?->hostname }}</span></div>
                             <div class="funnel-row__metrics"><span>{{ number_format($funnel->metrics['clicks']) }} clicks</span><span>{{ number_format($funnel->metrics['leads']) }} leads</span></div>
-                            @if($funnel->domain?->cname_verified_at && $funnel->links->first()?->slug)<code>https://{{ $funnel->domain->hostname }}/s/{{ $funnel->links->first()->slug }}</code>@else <small>Activate the tracking CNAME to use a branded link.</small>@endif
+                            @if($funnel->tracking_mode === 'platform' && $funnel->links->first()?->slug)<code>{{ route('funnels.platform.redirect', ['slug' => $funnel->links->first()->slug]) }}</code>@elseif($funnel->domain?->cname_verified_at && $funnel->links->first()?->slug)<code>https://{{ $funnel->domain->hostname }}/s/{{ $funnel->links->first()->slug }}</code>@else <small>Activate the tracking CNAME to use a branded link.</small>@endif
                         </article>
                     @empty
-                        <p class="empty-note">Create a funnel after verifying a domain to generate your first campaign tracking link.</p>
+                        <p class="empty-note">Paste any HTTP/HTTPS landing-page URL to generate your first Spamr tracking link.</p>
                     @endforelse
                 </div>
             </section>
@@ -237,5 +238,15 @@ document.querySelectorAll('.copy-link').forEach((button) => button.addEventListe
     button.innerHTML = '<i class="las la-check"></i>';
     setTimeout(() => button.innerHTML = icon, 1400);
 }));
+const trackingMode = document.querySelector('#tracking-mode');
+const brandedDomainField = document.querySelector('#branded-domain-field');
+const funnelDomain = document.querySelector('#funnel-domain-id');
+const syncTrackingMode = () => {
+    const branded = trackingMode?.value === 'branded';
+    brandedDomainField?.classList.toggle('d-none', !branded);
+    if (funnelDomain) funnelDomain.required = branded;
+};
+trackingMode?.addEventListener('change', syncTrackingMode);
+syncTrackingMode();
 </script>
 @endpush

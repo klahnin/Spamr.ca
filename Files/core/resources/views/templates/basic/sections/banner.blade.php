@@ -16,15 +16,23 @@
                         <a href="{{ @$bannerContent->right_button_link }}"
                             class="btn btn-outline--base pill">{{ __(@$bannerContent->right_button_text) }}</a>
                     </div>
-                    <p class="banner-content__trial"><strong>@lang('Proud supporter of')</strong></p>
-                    <div class="banner-supporters" aria-label="@lang('Spamr supporters')">
-                        <div class="banner-supporters__logos">
-                            <img src="{{ asset('assets/images/frontend/partners/bitcoin.webp') }}" alt="Bitcoin">
-                            <img src="{{ asset('assets/images/frontend/partners/monero.webp') }}" alt="Monero">
-                            <img src="{{ asset('assets/images/frontend/partners/brave.webp') }}" alt="Brave">
-                            <img class="banner-supporters__linux" src="{{ asset('assets/images/frontend/partners/linux-logo.png') }}" alt="Linux">
+                    {{-- Privacy-project supporter panel removed from the public homepage.
+                    <div class="privacy-projects" aria-label="@lang('Projects supported by Spamr')">
+                        <p class="privacy-projects__title">@lang('Proud supporter of privacy-first projects')</p>
+                        <div class="privacy-projects__grid">
+                            <a class="privacy-projects__item" href="https://grapheneos.org/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/grapheneos.svg') }}" alt="GrapheneOS"><span>GrapheneOS</span></a>
+                            <a class="privacy-projects__item" href="https://signal.org/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/signal.svg') }}" alt="Signal"><span>Signal</span></a>
+                            <a class="privacy-projects__item" href="https://www.torproject.org/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/torproject.svg') }}" alt="Tor Project"><span>Tor Project</span></a>
+                            <a class="privacy-projects__item" href="https://brave.com/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/brave.svg') }}" alt="Brave"><span>Brave</span></a>
+                            <a class="privacy-projects__item" href="https://cakewallet.com/" target="_blank" rel="noopener noreferrer"><span class="privacy-projects__cake">CW</span><span>Cake Wallet</span></a>
+                            <a class="privacy-projects__item" href="https://www.getmonero.org/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/monero.svg') }}" alt="Monero"><span>Monero</span></a>
+                            <a class="privacy-projects__item" href="https://bitcoin.org/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/bitcoin.svg') }}" alt="Bitcoin"><span>Bitcoin</span></a>
+                            <a class="privacy-projects__item" href="https://mullvad.net/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/mullvad.svg') }}" alt="Mullvad"><span>Mullvad</span></a>
+                            <a class="privacy-projects__item" href="https://proton.me/" target="_blank" rel="noopener noreferrer"><img src="{{ asset('assets/images/frontend/privacy-projects/proton.svg') }}" alt="Proton"><span>Proton</span></a>
                         </div>
+                        <p class="privacy-projects__notice">@lang('Logos are trademarks of their respective owners, shown because we use and recommend these projects. No partnership or endorsement is implied.')</p>
                     </div>
+                    --}}
                 </div>
             </div>
         </div>
@@ -33,51 +41,15 @@
 
 @push('style')
     <style>
-        .banner-supporters {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 8px 13px;
-            margin-top: 12px;
-            color: #7b8ba3;
-            font-size: 11px;
-            font-weight: 600;
-        }
-
-        .banner-supporters__logos {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 13px;
-        }
-
-        .banner-supporters__logos img {
-            display: block;
-            width: auto;
-            height: 19px;
-            max-width: 72px;
-            object-fit: contain;
-            opacity: .78;
-            filter: grayscale(1);
-            transition: filter .2s ease, opacity .2s ease;
-        }
-
-        .banner-supporters__logos img:hover {
-            filter: grayscale(0);
-            opacity: 1;
-        }
-
-        .banner-supporters__logos .banner-supporters__linux {
-            height: 25px;
-            max-width: 88px;
-        }
-
-        @media (max-width: 575px) {
-            .banner-supporters { gap: 7px 10px; padding-inline: 16px; }
-            .banner-supporters__logos { gap: 10px; }
-            .banner-supporters__logos img { height: 16px; max-width: 60px; }
-            .banner-supporters__logos .banner-supporters__linux { height: 21px; max-width: 74px; }
-        }
+        .privacy-projects { margin: 30px auto 0; max-width: 800px; }
+        .privacy-projects__title { margin: 0 0 12px; color: #2c3950; font-size: 13px; font-weight: 700; }
+        .privacy-projects__grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; }
+        .privacy-projects__item { display: flex; min-height: 75px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 5px; border: 1px solid #dce3ee; border-radius: 6px; background: rgba(255,255,255,.72); color: #1e293b; font-size: 10px; font-weight: 700; line-height: 1.1; text-decoration: none; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+        .privacy-projects__item:hover { color: #ef5b12; border-color: #ef5b12; box-shadow: 0 7px 18px rgba(34, 49, 71, .1); transform: translateY(-2px); }
+        .privacy-projects__item img { width: 27px; height: 27px; object-fit: contain; }
+        .privacy-projects__cake { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 50%; background: #1e293b; color: #fff; font-size: 10px; font-weight: 800; }
+        .privacy-projects__notice { margin: 10px auto 0; max-width: 620px; color: #718096; font-size: 10px; line-height: 1.45; }
+        @media (max-width: 767px) { .privacy-projects__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @media (max-width: 420px) { .privacy-projects__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
 @endpush

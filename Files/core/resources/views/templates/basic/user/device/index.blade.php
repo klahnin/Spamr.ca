@@ -65,11 +65,15 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <form action="{{ route('user.device.destroy', $device->installation_id) }}" method="POST" onsubmit="return confirm('@lang('Remove this device and revoke its access token?')');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn--sm btn-outline--danger"><i class="las la-unlink"></i> @lang('Revoke')</button>
-                                            </form>
+                                            @if ($device->installation_id)
+                                                <form action="{{ route('user.device.destroy', $device->installation_id) }}" method="POST" onsubmit="return confirm('@lang('Remove this device and revoke its access token?')');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn--sm btn-outline--danger"><i class="las la-unlink"></i> @lang('Revoke')</button>
+                                                </form>
+                                            @else
+                                                <span class="text-muted small">@lang('Legacy record')</span>
+                                            @endif
                                         </td>
                                     </tr>
                                 @empty
@@ -132,10 +136,6 @@
         </div>
     </div>
 
-
-    @php
-        $allDeviceIds = $allDevice->pluck('device_id')->toArray();
-    @endphp
 @endsection
 
 @push('breadcrumb-plugins')
@@ -145,9 +145,6 @@
 @endpush
 
 @push('script')
-    <script src="{{ asset(activeTemplate(true) . 'dashboard/js/pusher.min.js') }}"></script>
-    <script src="{{ asset(activeTemplate(true) . 'dashboard/js/broadcasting.js') }}"></script>
-
     <script>
         "use strict";
 
@@ -165,79 +162,6 @@
             @if(request()->boolean('pair') || $allDevice->total() === 0)
                 $('#modal').modal('show');
             @endif
-            const pusherConnection = (eventName) => {
-                pusher.connection.bind('connected', () => {
-                    const SOCKET_ID = pusher.connection.socket_id;
-                    const CHANNEL_NAME = `private-${eventName}`;
-                    pusher.config.authEndpoint = makeAuthEndPointForPusher(SOCKET_ID, CHANNEL_NAME);
-                    let channel = pusher.subscribe(CHANNEL_NAME);
-                    channel.bind('pusher:subscription_succeeded', function() {
-                        channel.bind(eventName, function(data) {
-                            if (eventName == 'device-logout') {
-                                let allDevices = @json($allDeviceIds);
-                                if(allDevices.includes(data.deviceId)){
-                                    deviceLogOut(data.deviceId)
-                                }
-                            } else {
-                                if (data.device?.user_id != @json(auth()->id())) return false;
-                                newDeviceHtml(data.device)
-                            }
-                        })
-                    });
-                });
-            };
-
-            //device logout event lisiten
-            pusherConnection('device-logout');
-
-            //device add eveent lisiten
-            pusherConnection('device-add');
-
-            const newDeviceHtml = device => {
-
-                let exitsDevice = $("#device-table").find(`tbody .device-${device.device_id}`);
-                $(".custom--loader").find("span").text("@lang('A device is connecting to the system')");
-                $(".custom--loader").removeClass('d-none');
-
-                setTimeout(() => {
-
-                    $(".custom--loader").addClass('d-none');
-                    $(".modal").find(".modal-header button").click();
-
-                    if (exitsDevice.length > 0) {
-                        $("#device-table").find(`tbody .device-${device.device_id} .device-status`)
-                            .html(`<span class="badge badge--success">@lang('Connected')</span>`);
-                    } else {
-                        let html = `
-                        <tr class="device-${device.device_id}">
-                            <td>
-                                <strong>${device.device_name}</strong>
-                            </td>
-                            <td> ${device.device_model}</td>
-                            <td> ${device.device_id}</td>
-                            <td>${device.android_version}</td>
-                            <td>${device.app_version}</td>
-                            <td  class="device-status">
-                                <span class="badge badge--success">@lang('Connected')</span>
-                            </td>
-                            <td></td>
-                        </tr>`;
-                        $("#device-table").find("tbody").prepend(html);
-                        $("#device-table").find(".empty-message-row").remove();
-                    }
-                }, 3000);
-            }
-
-            const deviceLogOut = deviceId => {
-                $(".custom--loader").find("span").text("@lang('A device is disconnecting to the system')");
-                $(".custom--loader").removeClass('d-none');
-                setTimeout(() => {
-                    $(".custom--loader").addClass('d-none');
-                    $(".modal").find(".modal-header button").click();
-                    $("#device-table").find(`tbody .device-${deviceId} .device-status`)
-                        .html(`<span class="badge badge--danger">@lang('Disconnected')</span>`);
-                }, 3000);
-            }
         })(jQuery);
     </script>
 @endpush

@@ -185,10 +185,10 @@ Route::middleware('auth')->name('user.')->group(function () {
 
             Route::controller('FunnelController')->prefix('funnels')->name('funnels.')->group(function () {
                 Route::get('/', 'index')->name('index');
-                Route::post('domains', 'storeDomain')->name('domains.store');
+                Route::post('domains', 'storeDomain')->middleware('has.active.plan:plan_funnels_available')->name('domains.store');
                 Route::post('domains/{id}/verify', 'verifyDomain')->name('domains.verify');
                 Route::delete('domains/{id}', 'destroyDomain')->name('domains.destroy');
-                Route::post('/', 'storeFunnel')->name('store');
+                Route::post('/', 'storeFunnel')->middleware('has.active.plan:plan_funnels_available')->name('store');
                 Route::get('leads', 'leads')->name('leads');
             });
 

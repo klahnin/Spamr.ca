@@ -65,19 +65,19 @@
                                                     <i class="la la-pen"></i> @lang('Edit')
                                                 </button>
                                                 @if ($contact->status == Status::DISABLE)
-                                                    <button type="button"
-                                                        class="btn btn-outline-success btn--sm confirmationBtn"
-                                                        data-action="{{ route('user.contact.status', $contact->id) }}"
-                                                        data-question="@lang('Are you sure to active this contact?')">
-                                                        <i class="la la-eye"></i> @lang('Active')
-                                                    </button>
+                                                    <form method="POST" action="{{ route('user.contact.status', $contact->id) }}" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-outline-success btn--sm" onclick="return confirm('@lang('Are you sure to activate this contact?')')">
+                                                            <i class="la la-eye"></i> @lang('Active')
+                                                        </button>
+                                                    </form>
                                                 @else
-                                                    <button type="button"
-                                                        class="btn btn-outline-danger btn--sm confirmationBtn"
-                                                        data-action="{{ route('user.contact.status', $contact->id) }}"
-                                                        data-question="@lang('Are you sure to inactive this contact?')">
-                                                        <i class="la la-eye-slash"></i> @lang('Inactive')
-                                                    </button>
+                                                    <form method="POST" action="{{ route('user.contact.status', $contact->id) }}" class="d-inline">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-outline-danger btn--sm" onclick="return confirm('@lang('Are you sure to deactivate this contact?')')">
+                                                            <i class="la la-eye-slash"></i> @lang('Inactive')
+                                                        </button>
+                                                    </form>
                                                 @endif
                                             </div>
                                         </td>

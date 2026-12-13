@@ -10,6 +10,7 @@ use App\Models\FunnelLeadSubmission;
 use App\Models\FunnelLink;
 use App\Models\FunnelPageEvent;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 
 class FunnelController extends Controller
@@ -111,22 +112,29 @@ class FunnelController extends Controller
     {
         $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'funnel_domain_id' => ['required', 'integer'],
+            'tracking_mode' => ['required', Rule::in(['platform', 'branded'])],
+            'funnel_domain_id' => ['nullable', 'integer', 'required_if:tracking_mode,branded'],
             'landing_url' => ['required', 'url', 'max:2048'],
             'goal_type' => ['required', 'in:lead,purchase,signup,appointment'],
         ]);
-        $domain = FunnelDomain::where('user_id', auth()->id())->whereNotNull('verified_at')->findOrFail($request->funnel_domain_id);
+        $scheme = strtolower((string) parse_url($request->landing_url, PHP_URL_SCHEME));
         $host = strtolower((string) parse_url($request->landing_url, PHP_URL_HOST));
+        abort_unless(in_array($scheme, ['http', 'https'], true) && $host !== '', 422, 'Use a valid HTTP or HTTPS landing-page URL.');
+        $domain = null;
 
-        abort_unless($host === $domain->hostname || Str::endsWith($domain->hostname, '.' . $host), 422, 'The landing-page URL must be the branded domain or its parent domain.');
+        if ($request->tracking_mode === 'branded') {
+            $domain = FunnelDomain::where('user_id', auth()->id())->whereNotNull('verified_at')->findOrFail($request->funnel_domain_id);
+            abort_unless($host === $domain->hostname || Str::endsWith($domain->hostname, '.' . $host), 422, 'The landing-page URL must be the branded domain or its parent domain.');
+        }
 
         $funnel = Funnel::create([
             'user_id' => auth()->id(),
-            'funnel_domain_id' => $domain->id,
+            'funnel_domain_id' => $domain?->id,
             'public_id' => 'funnel_' . Str::lower(Str::random(20)),
             'name' => $request->name,
             'landing_url' => $request->landing_url,
             'goal_type' => $request->goal_type,
+            'tracking_mode' => $request->tracking_mode,
         ]);
         $rawToken = Str::random(40);
         FunnelLink::create([
@@ -137,7 +145,9 @@ class FunnelController extends Controller
             'token_hash' => hash('sha256', $rawToken),
         ]);
 
-        session()->flash('funnel_link_' . $funnel->id, route('funnels.redirect', ['linkToken' => $rawToken]));
+        session()->flash('funnel_link_' . $funnel->id, $funnel->tracking_mode === 'platform'
+            ? route('funnels.platform.redirect', ['slug' => $funnel->links()->first()->slug])
+            : route('funnels.redirect', ['linkToken' => $rawToken]));
         return redirect()->route('user.funnels.index')->withNotify([['success', 'Funnel created. Copy the new tracking link into an approved campaign.']]);
     }
 

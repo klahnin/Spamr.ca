@@ -48,6 +48,11 @@ class SmsController extends Controller
 
         $hasDevice    = Device::belongsToUser()->exists();
         $allDevice    = Device::belongsToUser()->connected()->orderBy('id', 'DESC')->get();
+        $allDevice->each(function (Device $device) {
+            // V2 Android profiles publish `sim_carriers`; keep the form
+            // compatible with older profiles through the shared normalizer.
+            $device->setAttribute('send_sim_slots', $device->campaignSimSlots());
+        });
         $templates    = Template::belongsToUser()->active()->orderBy('id', 'DESC')->get();
         $info         = json_decode(json_encode(getIpInfo()), true);
         $mobileCode   = implode(',', $info['code'] ?? []);
@@ -92,11 +97,12 @@ class SmsController extends Controller
             return apiResponse(false, 404, null, ['Device not found']);
         }
 
-        if (!array_key_exists($request->sim, $device->sim)) {
+        $deviceSlot = collect($device->campaignSimSlots())
+            ->first(fn (array $slot) => (string) ($slot['slot'] ?? '') === (string) $request->sim);
+
+        if (!$deviceSlot) {
             return apiResponse(false, 404, null, ['Device slot not found']);
         }
-
-        $deviceSlot = $device->sim[$request->sim];
 
         $contact  = Contact::belongsToUser()
             ->where('dial_code', $request->mobile_code)
@@ -113,6 +119,7 @@ class SmsController extends Controller
             $contact->dial_code   = $request->mobile_code;
             $contact->mobile      = $request->mobile;
             $contact->save();
+            $user->subtractLimitCounter('available_contact_limit');
 
             $mobileNumber = $contact->dial_code . $contact->mobile;
         } else {
@@ -171,8 +178,8 @@ class SmsController extends Controller
         $validator = Validator::make($request->all(), [
             'message'      => 'required|string',
             'schedule'     => 'required|in:1,2', //schedule 1=now,2=future date
-            'date'         => "required_if:schedule,==,2|nullable|date|date_format:Y-m-d h:i a|after_or_equal:today",
-            'sim'          => 'required',
+            'date'         => 'required_if:schedule,2|nullable|date|date_format:Y-m-d h:i a|after_or_equal:today',
+            'sim'          => 'required|string|max:20',
             'device'       => 'required|integer|exists:devices,id',
             'mobile_code'  => 'required',
             'country_code' => ['required', 'string', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES)],

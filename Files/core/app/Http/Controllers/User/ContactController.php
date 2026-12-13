@@ -74,7 +74,10 @@ class ContactController extends Controller
         $contact->zip         = $request->zip;
         $contact->save();
 
-        $user->subtractLimitCounter('available_contact_limit');
+        // Editing an existing contact must not consume another plan slot.
+        if (!$id) {
+            $user->subtractLimitCounter('available_contact_limit');
+        }
 
         $notify[] = ['success', $message];
         return back()->withNotify($notify);
@@ -82,8 +85,13 @@ class ContactController extends Controller
 
     public function status($id)
     {
-        Contact::belongsToUser()->findOrFail($id);
-        return Contact::changeStatus($id);
+        $contact = Contact::belongsToUser()->findOrFail($id);
+        $contact->status = $contact->status == \App\Constants\Status::ENABLE
+            ? \App\Constants\Status::DISABLE
+            : \App\Constants\Status::ENABLE;
+        $contact->save();
+
+        return back()->withNotify([['success', 'Contact status changed successfully']]);
     }
 
     public function importContact(Request $request)

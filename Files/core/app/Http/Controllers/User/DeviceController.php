@@ -74,9 +74,10 @@ class DeviceController extends Controller
             DeviceProfileAuditLog::query()->where('device_id', $device->id)->delete();
             $device->delete();
 
-            if ((int) $user->available_device_limit !== Status::UNLIMITED) {
-                $user->increment('available_device_limit');
-            }
+            // Recalculate from active owner-owned V2 devices. Removing this
+            // installation restores exactly one slot for a limited plan and
+            // never changes the unlimited entitlement marker.
+            $user->syncAvailableDeviceLimit();
         });
 
         $notify[] = ['success', 'Device removed and its credentials were revoked.'];

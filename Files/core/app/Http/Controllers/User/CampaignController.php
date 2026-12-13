@@ -183,12 +183,13 @@ class CampaignController extends Controller
             return back()->withNotify($notify)->withInput();
         }
 
-        if (!array_key_exists($request->sim, $device->sim)) {
+        $deviceSlots = $device->campaignSimSlots();
+        if (!array_key_exists($request->sim, $deviceSlots)) {
             $notify[] = ['error', 'Device slot not found'];
             return back()->withNotify($notify)->withInput();
         }
 
-        $deviceSlot = $device->sim[$request->sim];
+        $deviceSlot = $deviceSlots[$request->sim];
         $dispatchTargets = collect([['device' => $device, 'slot' => $deviceSlot]]);
 
         if ($request->load_balance_mode === 'evenly_split') {
@@ -196,7 +197,7 @@ class CampaignController extends Controller
                 ->connected()
                 ->get()
                 ->flatMap(function ($connectedDevice) {
-                    return collect($connectedDevice->sim ?? [])
+                    return collect($connectedDevice->campaignSimSlots())
                         ->filter(fn ($slot) => is_array($slot) && isset($slot['slot']))
                         ->map(fn ($slot) => ['device' => $connectedDevice, 'slot' => $slot]);
                 })

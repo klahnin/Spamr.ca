@@ -34,7 +34,7 @@
                                                 <option value="" selected disabled>@lang('Please Select One')</option>
                                                 @foreach ($allDevice as $device)
                                                     <option value="{{ @$device->id }}" @selected(old('device'))
-                                                        data-sim='@json($device->sim)'>
+                                                        data-sim='@json($device->campaignSimSlots())'>
                                                         {{ __(@$device->device_name) }}-{{ __(@$device->device_model) }}
                                                     </option>
                                                 @endforeach
