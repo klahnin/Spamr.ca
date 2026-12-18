@@ -8,6 +8,7 @@ use App\Models\ComplianceOverride;
 use App\Models\ComplianceProfile;
 use App\Models\Device;
 use App\Models\DeviceSmsJob;
+use App\Models\Sms;
 use App\Services\DeviceSmsJobService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,18 @@ class DeviceSmsJobController extends Controller
                 'lease_token_hash' => null,
                 'lease_expires_at' => null,
             ])->save();
+
+            if ($job->sms_id) {
+                Sms::whereKey($job->sms_id)->update([
+                    'status' => match ($outcome) {
+                        'sent' => Status::SMS_DELIVERED,
+                        'cancelled' => Status::SMS_CANCELLED,
+                        default => Status::SMS_FAILED,
+                    },
+                    'et' => Status::NO,
+                    'updated_at' => now(),
+                ]);
+            }
 
             app(DeviceSmsJobService::class)->audit($job, 'sms_job.' . $outcome, [
                 'attempt' => $job->attempt_count,

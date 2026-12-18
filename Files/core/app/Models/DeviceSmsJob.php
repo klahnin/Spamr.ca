@@ -17,7 +17,7 @@ class DeviceSmsJob extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'user_id', 'device_id', 'campaign_id', 'encrypted_payload',
+        'user_id', 'device_id', 'campaign_id', 'sms_id', 'encrypted_payload',
         'consent_reference', 'idempotency_key', 'status', 'scheduled_at', 'expires_at',
     ];
 
@@ -34,6 +34,7 @@ class DeviceSmsJob extends Model
     }
 
     public function device() { return $this->belongsTo(Device::class); }
+    public function sms() { return $this->belongsTo(Sms::class); }
     public function user() { return $this->belongsTo(User::class); }
     public function audits() { return $this->hasMany(DeviceSmsJobAudit::class); }
 

@@ -2,6 +2,8 @@
 
 namespace App\Lib;
 
+use App\Models\Contact;
+use App\Services\CanadianPhoneNumber;
 use Exception;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -132,6 +134,19 @@ class ImportFileReader
 
         if (count($data) != count($this->columns)) {
             return  $this->exceptionSet('Invalid data formate provided inside upload file.');
+        }
+
+        // Contact, campaign and group file imports share this reader. Always
+        // store a Canadian number as dial code 1 plus a 10-digit local number.
+        if ($this->modelName === Contact::class) {
+            $mobile = app(CanadianPhoneNumber::class)->normalize($data[3] ?? null, $data[4] ?? null);
+            if ($mobile === null) {
+                return $this->exceptionSet('Every imported phone number must be a valid Canadian 10-digit number with a Canadian area code.');
+            }
+
+            $data[3] = '1';
+            $data[4] = $mobile;
+            $data[5] = 'Canada';
         }
 
         if ($this->dataInsertMode && (!$this->uniqueColumCheck($data))) {

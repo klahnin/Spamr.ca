@@ -5,6 +5,7 @@ namespace App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Rules\FileTypeValidate;
+use App\Services\CanadianPhoneNumber;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -16,24 +17,29 @@ class ContactController extends Controller
         $pageTitle  = 'Manage Contacts';
         $contacts   = Contact::belongsToUser()->searchable(['mobile', 'dial_code'])->filter(['status', 'country'])->orderBy('id', 'DESC')->paginate(getPaginate());
         $columns    = Contact::getColumNames();
-        $info       = json_decode(json_encode(getIpInfo()), true);
-        $mobileCode = implode(',', $info['code'] ?? []);
-        $countries  = json_decode(file_get_contents(resource_path('views/partials/country.json')));
+        // The product accepts Canadian recipients only. Keep the view in sync
+        // with the server-side normalizer rather than trusting client input.
+        $mobileCode = 'CA';
+        $countries  = collect(json_decode(file_get_contents(resource_path('views/partials/country.json'))))
+            ->filter(fn ($country) => ($country->country ?? null) === 'Canada')
+            ->all();
 
         return view('Template::user.contact.index', compact('pageTitle', 'contacts', 'columns', 'mobileCode', 'countries'));
     }
 
     public function save(Request $request, $id = 0)
     {
-        $countryData  = (array)json_decode(file_get_contents(resource_path('views/partials/country.json')));
-        $mobileCodes  = implode(',', array_column($countryData, 'dial_code'));
-        $countries    = implode(',', array_column($countryData, 'country'));
-
         $request->validate([
-            'country'      => 'in:' . $countries,
-            'mobile_code'    => 'required|in:' . $mobileCodes,
+            'country'      => 'nullable|in:Canada',
+            'mobile_code'  => 'required|in:1,+1',
             'mobile'       => 'required|regex:/^([0-9\s\-\+\(\)]*)$/',
         ]);
+
+        $mobile = app(CanadianPhoneNumber::class)->normalize($request->mobile_code, $request->mobile);
+        if ($mobile === null) {
+            return back()->withNotify([['error', 'Enter a valid Canadian 10-digit number with a Canadian area code.']])->withInput();
+        }
+        $request->merge(['country' => 'Canada', 'mobile_code' => '1', 'mobile' => $mobile]);
 
         $user = auth()->user();
         if (!$id) {

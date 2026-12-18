@@ -4,13 +4,15 @@ namespace App\Http\Controllers\Api\User;
 
 use App\Constants\Status;
 use App\Events\MessageReceived;
-use App\Events\MessageSend;
 use App\Http\Controllers\Controller;
 use App\Models\ApiKey;
 use App\Models\Device;
 use App\Models\Sms;
+use App\Services\CanadianPhoneNumber;
+use App\Services\DeviceSmsDispatchService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class SmsController extends Controller
@@ -23,31 +25,7 @@ class SmsController extends Controller
             return apiResponse(false, 422, "Unprocessable Entity", $validator->errors()->all());
         }
 
-        $device = Device::where('device_id', $request->device)->first();
-
-        if (!$device->status) {
-            return apiResponse(false, 424, null, ['Device not connected']);
-        }
-
-        $slotNumber = $request->device_sim && $request->device_sim == 2 ? 1 : 0;
-        $deviceSlot = @$device->sim[$slotNumber];
-
-        if (gettype($deviceSlot) != 'array') {
-            return apiResponse(false, 424, null, ['Error found for device SIM slot']);
-        }
-
-        if ($request->date) {
-            $schedule     = now()->parse($request->date)->format("Y-m-d H:i");
-            $eventTrigger = Status::NO;
-            $status       = Status::SMS_SCHEDULED;
-        } else {
-            $eventTrigger = Status::YES;
-            $schedule     = now()->format("Y-m-d H:i");
-            $status       = Status::SMS_INITIAL;
-        }
-
-
-        $apiKey   = ApiKey::where('key', $request->header()['apikey'][0])->with('user')->first();
+        $apiKey = ApiKey::where('key', $request->header('apikey'))->with('user')->first();
 
         if (!$apiKey) {
             return apiResponse(false, 401, null, ['Invalid API Key']);
@@ -67,52 +45,82 @@ class SmsController extends Controller
             return apiResponse(false, 406, null, ['Api is not available']);
         }
 
+        // An API key may use only the owner’s paired V2 installation. This
+        // prevents cross-account device selection and legacy broadcast relay.
+        $device = Device::where('user_id', $user->id)
+            ->where('device_id', $request->device)
+            ->whereNotNull('installation_id')
+            ->where('status', Status::ENABLE)
+            ->first();
+        if (!$device) {
+            return apiResponse(false, 424, null, ['A connected V2 Android device owned by this API key is required']);
+        }
+
+        $slotNumber = $request->device_sim && $request->device_sim == 2 ? 1 : 0;
+        $deviceSlot = collect($device->campaignSimSlots())->first(fn (array $slot) => (int) ($slot['slot'] ?? -1) === $slotNumber);
+        if (!$deviceSlot) {
+            return apiResponse(false, 424, null, ['Error found for device SIM slot']);
+        }
+
+        if ($request->date) {
+            $schedule     = now()->parse($request->date)->format("Y-m-d H:i");
+            $eventTrigger = Status::NO;
+            $status       = Status::SMS_SCHEDULED;
+        } else {
+            $eventTrigger = Status::YES;
+            $schedule     = now()->format("Y-m-d H:i");
+            $status       = Status::SMS_INITIAL;
+        }
+
         $todaysSendedSms = Sms::where('user_id', $user->id)->whereDate('created_at', Carbon::today())->count();
 
         if (!$user->hasLimit('daily_sms_limit', $todaysSendedSms)) {
             return apiResponse(false, 406, null, ['You have reached the daily sms limit']);
         }
 
-        $numbers  = explode(',', $request->mobile_number);
-        $numbers  = array_unique(array_filter($numbers));
+        $numbers = preg_split('/[\s,;]+/', trim((string) $request->mobile_number), -1, PREG_SPLIT_NO_EMPTY);
+        $numbers = array_map(
+            fn ($number) => app(CanadianPhoneNumber::class)->toDialable(null, $number),
+            $numbers
+        );
+
+        if ($numbers === [] || in_array(null, $numbers, true)) {
+            return apiResponse(false, 422, 'Unprocessable Entity', ['Every mobile number must be a valid Canadian 10-digit number with a Canadian area code.']);
+        }
+
+        $numbers = array_values(array_unique($numbers));
 
         // check availablilty
         if (!$user->hasLimit('available_sms', count($numbers))) {
             return apiResponse(false, 406, null, ['Can\'t send sms. The maximum number of sms limit reached']);
         }
 
-        $batch = createBatch($user->id);
-
-        $messages = [];
-
-        foreach ($numbers as $number) {
-            $sms                     = new Sms();
-            $sms->device_id          = $device->id;
-            $sms->user_id            = $user->id;
-            $sms->device_slot_number = $deviceSlot["slot"];
-            $sms->device_slot_name   = $deviceSlot["name"];
-            $sms->mobile_number      = $number;
-            $sms->message            = strip_tags($request->message);
-            $sms->schedule           = $schedule;
-            $sms->batch_id           = $batch->id;
-            $sms->status             = $status;
-            $sms->et                 = $eventTrigger;
-            $sms->api_key_id         = $apiKey->id;
-            $sms->save();
-
-            $messages[] = $sms;
-        }
-
-        $user->subtractLimitCounter('available_sms', count($messages));
-
-        if ($eventTrigger) {
-            event(new MessageSend([
-                'success'       => true,
-                'device_id'     => $device->device_id,
-                "original_data" => [
-                    'message' => $messages,
-                ]
-            ]));
+        try {
+            $messages = DB::transaction(function () use ($user, $numbers, $device, $deviceSlot, $request, $schedule, $status, $eventTrigger, $apiKey) {
+                $batch = createBatch($user->id);
+                $messages = [];
+                foreach ($numbers as $number) {
+                    $sms = new Sms();
+                    $sms->device_id = $device->id;
+                    $sms->user_id = $user->id;
+                    $sms->device_slot_number = $deviceSlot['slot'];
+                    $sms->device_slot_name = $deviceSlot['name'] ?? '';
+                    $sms->mobile_number = $number;
+                    $sms->message = strip_tags($request->message);
+                    $sms->schedule = $schedule;
+                    $sms->batch_id = $batch->id;
+                    $sms->status = $status;
+                    $sms->et = Status::NO;
+                    $sms->api_key_id = $apiKey->id;
+                    $sms->save();
+                    if ($eventTrigger) app(DeviceSmsDispatchService::class)->enqueue($sms);
+                    $messages[] = $sms;
+                }
+                $user->subtractLimitCounter('available_sms', count($messages));
+                return $messages;
+            });
+        } catch (\LogicException $exception) {
+            return apiResponse(false, 422, null, [$exception->getMessage()]);
         }
 
         return apiResponse(true, 200, count($numbers) . ' sms should be send');
@@ -120,49 +128,7 @@ class SmsController extends Controller
 
     public function sendViaGet(Request $request)
     {
-        $validator = $this->validator($request);
-
-        if ($validator->fails()) {
-            return apiResponse(false, 422, "Unprocessable Entity", $validator->errors()->all());
-        }
-
-        $device = Device::where('status', Status::ENABLE)->where('device_id', $request->device)->first();
-
-        if (!$device->status) {
-            return apiResponse(false, 424, null, ['Device not connected']);
-        }
-
-        $deviceSlot = @$device->sim[0];
-
-        if (gettype($deviceSlot) != 'array') {
-            return apiResponse(false, 424, null, ['Error found for device SIM slot']);
-        }
-
-        $batch  = createBatch();
-        $now    = now();
-        $apiKey = ApiKey::belongsToUser()->where('status', Status::ENABLE)->where('key', $request->apikey)->first();
-
-        $sms                     = new Sms();
-        $sms->device_id          = $device->id;
-        $sms->user_id            = auth()->id();
-        $sms->device_slot_number = $deviceSlot['slot'];
-        $sms->device_slot_name   = $deviceSlot['name'];
-        $sms->mobile_number      = $request->mobile_number;
-        $sms->message            = strip_tags($request->message);
-        $sms->schedule           = $now;
-        $sms->batch_id           = $batch->id;
-        $sms->api_key_id         = $apiKey->id;
-        $sms->save();
-
-        event(new MessageSend([
-            'success'       => true,
-            'device_id'     => $sms->device->device_id,
-            "original_data" => [
-                'message' => $sms->toArray(),
-            ]
-        ]));
-
-        return apiResponse(true, 200, '1 sms should be send');
+        return apiResponse(false, 405, null, ['GET SMS dispatch is disabled. Use the authenticated POST endpoint.']);
     }
 
     public function update(Request $request, $id)

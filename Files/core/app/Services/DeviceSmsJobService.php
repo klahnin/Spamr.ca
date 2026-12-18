@@ -27,6 +27,7 @@ class DeviceSmsJobService
         \DateTimeInterface $expiresAt,
         ?\DateTimeInterface $scheduledAt = null,
         ?int $campaignId = null,
+        ?int $smsId = null,
     ): DeviceSmsJob {
         if (!config('sms_jobs.enabled')) {
             throw new LogicException('SMS jobs are not enabled.');
@@ -61,11 +62,11 @@ class DeviceSmsJobService
             throw new LogicException('Tracking URL must be a server-generated absolute URL.');
         }
 
-        return DB::transaction(function () use ($device, $payload, $consentReference, $idempotencyKey, $expiresAt, $scheduledAt, $campaignId) {
+        return DB::transaction(function () use ($device, $payload, $consentReference, $idempotencyKey, $expiresAt, $scheduledAt, $campaignId, $smsId) {
             $job = DeviceSmsJob::firstOrCreate(
                 ['device_id' => $device->id, 'idempotency_key' => $idempotencyKey],
                 [
-                    'id' => (string) Str::uuid(), 'user_id' => $device->user_id, 'campaign_id' => $campaignId,
+                    'id' => (string) Str::uuid(), 'user_id' => $device->user_id, 'campaign_id' => $campaignId, 'sms_id' => $smsId,
                     'encrypted_payload' => $payload, 'consent_reference' => $consentReference,
                     'status' => DeviceSmsJob::STATUS_QUEUED, 'scheduled_at' => $scheduledAt, 'expires_at' => $expiresAt,
                 ],

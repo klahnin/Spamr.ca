@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\ComplianceProfile;
 use App\Models\Device;
 use App\Models\DeviceSmsJob;
+use App\Models\Sms;
 use App\Models\User;
+use App\Services\DeviceSmsDispatchService;
 use App\Services\DeviceSmsJobService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -50,7 +52,7 @@ class DeviceSmsJobContractTest extends TestCase
         });
         Schema::create('device_sms_jobs', function (Blueprint $table) {
             $table->uuid('id')->primary(); $table->unsignedInteger('user_id'); $table->unsignedBigInteger('device_id');
-            $table->unsignedBigInteger('campaign_id')->nullable(); $table->longText('encrypted_payload');
+            $table->unsignedBigInteger('campaign_id')->nullable(); $table->unsignedBigInteger('sms_id')->nullable()->unique(); $table->longText('encrypted_payload');
             $table->string('consent_reference', 160); $table->string('idempotency_key', 100);
             $table->string('status', 24)->default('queued'); $table->unsignedTinyInteger('attempt_count')->default(0);
             $table->string('lease_token_hash', 64)->nullable(); $table->timestamp('lease_expires_at')->nullable();
@@ -62,6 +64,11 @@ class DeviceSmsJobContractTest extends TestCase
             $table->id(); $table->uuid('device_sms_job_id'); $table->unsignedInteger('user_id');
             $table->unsignedBigInteger('device_id'); $table->unsignedBigInteger('personal_access_token_id')->nullable();
             $table->string('event', 64); $table->json('metadata')->nullable(); $table->timestamps();
+        });
+        Schema::create('sms', function (Blueprint $table) {
+            $table->id(); $table->unsignedInteger('user_id'); $table->unsignedBigInteger('device_id');
+            $table->unsignedBigInteger('campaign_id')->nullable(); $table->string('mobile_number'); $table->text('message');
+            $table->dateTime('schedule'); $table->tinyInteger('status')->default(0); $table->tinyInteger('et')->default(0); $table->timestamps();
         });
     }
 
@@ -145,6 +152,28 @@ class DeviceSmsJobContractTest extends TestCase
 
         $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')->assertNoContent();
         $this->assertDatabaseHas('device_sms_jobs', ['id' => $job->id, 'status' => DeviceSmsJob::STATUS_FAILED, 'outcome' => 'lease_exhausted']);
+    }
+
+    public function test_v2_acknowledgement_updates_its_linked_sms_history_row(): void
+    {
+        [$user, $device, $token] = $this->deviceWithToken('a0f41e44-952a-4bfe-92ac-4cf0bd07270c');
+        $sms = Sms::create([
+            'user_id' => $user->id, 'device_id' => $device->id, 'mobile_number' => '14165550123',
+            'message' => 'Approved message', 'schedule' => now(), 'status' => 0, 'et' => 0,
+        ]);
+
+        $job = app(DeviceSmsDispatchService::class)->enqueue($sms);
+        $this->assertSame($sms->id, $job->sms_id);
+        $this->assertDatabaseHas('sms', ['id' => $sms->id, 'status' => 4]);
+
+        $claim = $this->withToken($token)
+            ->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/claim')
+            ->assertOk()->json('data');
+        $this->withToken($token)->postJson('/api/v2/devices/'.$device->installation_id.'/sms-jobs/'.$job->id.'/ack', [
+            'lease_token' => $claim['lease_token'], 'outcome' => 'sent',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('sms', ['id' => $sms->id, 'status' => 1]);
     }
 
     private function deviceWithToken(string $installationId): array

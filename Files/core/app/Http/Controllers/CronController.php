@@ -9,6 +9,7 @@ use App\Models\CronJob;
 use App\Models\CronJobLog;
 use App\Models\Sms;
 use App\Models\User;
+use App\Services\DeviceSmsDispatchService;
 use Carbon\Carbon;
 use Exception;
 
@@ -85,11 +86,15 @@ class CronController extends Controller
         try {
             $gs = gs();
             try {
+                // V2 jobs are created only when a scheduled message is due;
+                // their short lease is therefore never wasted while waiting.
+                app(DeviceSmsDispatchService::class)->dispatchDue();
                 $smsQuery = Sms::$scope()
                     ->where('sms_type', Status::SMS_TYPE_SEND)
                     ->where('schedule', '<=', now())
                     ->orderBy('schedule', 'ASC')
                     ->with("device")
+                    ->whereDoesntHave('device', fn ($query) => $query->whereNotNull('installation_id'))
                     ->take(15);
                 $sms = (clone $smsQuery)->get();
 

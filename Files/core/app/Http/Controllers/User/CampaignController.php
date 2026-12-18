@@ -14,6 +14,8 @@ use App\Models\Sms;
 use App\Models\Template;
 use App\Rules\FileTypeValidate;
 use App\Services\CampaignDestinationPolicy;
+use App\Services\CanadianPhoneNumber;
+use App\Services\DeviceSmsDispatchService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
@@ -37,9 +39,10 @@ class CampaignController extends Controller
         $groups         = Group::belongsToUser()->active()->whereHas('contact')->orderBy('id', 'DESC')->get();
         $templates      = Template::belongsToUser()->active()->orderBy('id', 'DESC')->get();
         $contactExists  = Contact::belongsToUser()->active()->exists();
-        $info           = json_decode(json_encode(getIpInfo()), true);
-        $mobileCode     = implode(',', $info['code'] ?? []);
-        $countries      = json_decode(file_get_contents(resource_path('views/partials/country.json')));
+        $mobileCode     = 'CA';
+        $countries      = collect(json_decode(file_get_contents(resource_path('views/partials/country.json'))))
+            ->filter(fn ($country) => ($country->country ?? null) === 'Canada')
+            ->all();
 
         return view('Template::user.campaign.create', compact('pageTitle', 'allDevice', 'templates', 'groups', 'contactExists', 'mobileCode', 'countries'));
     }
@@ -57,9 +60,9 @@ class CampaignController extends Controller
             'contact_list'   => 'nullable|array',
             'group'          => 'nullable|array',
             'mobile_numbers' => 'nullable|required_if:selection_type,3',
-            'mobile_code'    => 'nullable|required_if:selection_type,3',
-            'country_code'   => ['nullable', 'required_if:selection_type,3', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES)],
-            'country'        => ['nullable', 'required_if:selection_type,3', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_NAMES)],
+            'mobile_code'    => 'nullable|required_if:selection_type,3|in:1,+1',
+            'country_code'   => ['nullable', 'required_if:selection_type,3', 'in:CA', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES)],
+            'country'        => ['nullable', 'required_if:selection_type,3', 'in:Canada', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_NAMES)],
             'random_delay_range' => 'required|in:0,3-6,6-12',
             'load_balance_mode' => 'required|in:selected_sim,evenly_split',
             'file'           => ['nullable', 'required_if:selection_type,4', new FileTypeValidate(['csv', 'xlsx', 'txt'])],
@@ -78,8 +81,10 @@ class CampaignController extends Controller
         }
 
         $user = auth()->user();
+        $canadianPhone = app(CanadianPhoneNumber::class);
         $numbers = [];
-        $eligibleContact = fn (Contact $contact) => !$destinationPolicy->isRestrictedDestination($contact->country, $contact->state);
+        $eligibleContact = fn (Contact $contact) => !$destinationPolicy->isRestrictedDestination($contact->country, $contact->state)
+            && $canadianPhone->toDialable($contact->dial_code, $contact->mobile) !== null;
 
         if ($request->selection_type == Status::CONTACT) {
             if ($request->select_all_contact) {
@@ -88,7 +93,7 @@ class CampaignController extends Controller
                     ->select('dial_code', 'mobile', 'country', 'state')
                     ->get()
                     ->filter($eligibleContact)
-                    ->map(fn($contact) => $contact->dial_code . $contact->mobile)
+                    ->map(fn($contact) => $canadianPhone->toDialable($contact->dial_code, $contact->mobile))
                     ->toArray();
             } elseif ($request->contact_list) {
                 $numbers = Contact::belongsToUser()
@@ -97,7 +102,7 @@ class CampaignController extends Controller
                     ->select('dial_code', 'mobile', 'country', 'state')
                     ->get()
                     ->filter($eligibleContact)
-                    ->map(fn($contact) => $contact->dial_code . $contact->mobile)
+                    ->map(fn($contact) => $canadianPhone->toDialable($contact->dial_code, $contact->mobile))
                     ->toArray();
             }
         } elseif ($request->selection_type == Status::GROUP) {
@@ -108,7 +113,7 @@ class CampaignController extends Controller
                     ->with('contact:id,dial_code,mobile,country,state,status')
                     ->get()
                     ->filter(fn ($groupContact) => $groupContact->contact && $eligibleContact($groupContact->contact))
-                    ->map(fn($groupContact) => $groupContact->contact->dial_code . $groupContact->contact->mobile)
+                    ->map(fn($groupContact) => $canadianPhone->toDialable($groupContact->contact->dial_code, $groupContact->contact->mobile))
                     ->toArray();
             } elseif ($request->group) {
                 $numbers = GroupContact::belongsToUser()
@@ -117,13 +122,17 @@ class CampaignController extends Controller
                     ->with('contact:id,dial_code,mobile,country,state,status')
                     ->get()
                     ->filter(fn ($groupContact) => $groupContact->contact && $eligibleContact($groupContact->contact))
-                    ->map(fn($groupContact) => $groupContact->contact->dial_code . $groupContact->contact->mobile)
+                    ->map(fn($groupContact) => $canadianPhone->toDialable($groupContact->contact->dial_code, $groupContact->contact->mobile))
                     ->toArray();
             }
         } elseif($request->selection_type == Status::DIRECT_INPUT) {
 
-            $mobileNumbers = explode("\r\n", trim($request->mobile_numbers));
-            $numbers = array_map(fn($number) => $request->mobile_code . $number, $mobileNumbers);
+            $mobileNumbers = preg_split('/[\s,;]+/', trim((string) $request->mobile_numbers), -1, PREG_SPLIT_NO_EMPTY);
+            $numbers = array_map(fn($number) => $canadianPhone->toDialable($request->mobile_code, $number), $mobileNumbers);
+            if (in_array(null, $numbers, true)) {
+                $notify[] = ['error', 'Every direct-input recipient must be a valid Canadian 10-digit number with a Canadian area code.'];
+                return back()->withNotify($notify)->withInput();
+            }
         }elseif($request->selection_type == Status::DIRECT_INPUT_FROM_FILE){
             if ($request->hasFile('file')) {
                 $columnNames = ['firstname', 'lastname', 'email', 'dial_code', 'mobile', 'country', 'city', 'state', 'zip'];
@@ -140,7 +149,11 @@ class CampaignController extends Controller
                         return back()->withNotify($notify)->withInput();
                     }
 
-                    $numbers = array_map(fn($row) => $row[3] . $row[4], $readData);
+                    $numbers = array_map(fn($row) => $canadianPhone->toDialable($row[3] ?? null, $row[4] ?? null), $readData);
+                    if (in_array(null, $numbers, true)) {
+                        $notify[] = ['error', 'The uploaded file contains an invalid or non-Canadian phone number.'];
+                        return back()->withNotify($notify)->withInput();
+                    }
                 } catch (Exception $ex) {
                     $notify[] = ['error', $ex->getMessage()];
                     return back()->withNotify($notify)->withInput();
@@ -267,21 +280,14 @@ class CampaignController extends Controller
         $user->subtractLimitCounter('available_sms', count($messages));
 
         if ($eventTrigger && !$usesRandomDelay) {
-            collect($messages)->groupBy('device_id')->each(function ($deviceMessages, $deviceId) use ($delayMin, $delayMax, $request) {
-                $targetDevice = Device::find($deviceId);
-                event(new MessageSend([
-                    'success' => true,
-                    'device_id' => $targetDevice?->device_id,
-                    'original_data' => [
-                        'message' => $deviceMessages->values(),
-                        'dispatch_options' => [
-                            'random_delay_min_seconds' => $delayMin,
-                            'random_delay_max_seconds' => $delayMax,
-                            'load_balance_mode' => $request->load_balance_mode,
-                        ],
-                    ],
-                ]));
-            });
+            $dispatchService = app(DeviceSmsDispatchService::class);
+            foreach ($messages as $sms) {
+                try {
+                    $dispatchService->enqueue($sms);
+                } catch (\LogicException $exception) {
+                    $sms->forceFill(['status' => Status::SMS_FAILED, 'et' => Status::NO])->save();
+                }
+            }
         }
 
         $notify[] = ['success', 'Campaign created successfully'];

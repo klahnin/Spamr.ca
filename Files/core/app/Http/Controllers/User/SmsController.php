@@ -9,7 +9,9 @@ use App\Models\Contact;
 use App\Models\Device;
 use App\Models\Sms;
 use App\Models\Template;
+use App\Services\CanadianPhoneNumber;
 use App\Services\CampaignDestinationPolicy;
+use App\Services\DeviceSmsDispatchService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -54,10 +56,9 @@ class SmsController extends Controller
             $device->setAttribute('send_sim_slots', $device->campaignSimSlots());
         });
         $templates    = Template::belongsToUser()->active()->orderBy('id', 'DESC')->get();
-        $info         = json_decode(json_encode(getIpInfo()), true);
-        $mobileCode   = implode(',', $info['code'] ?? []);
+        $mobileCode   = 'CA';
         $countries    = collect(json_decode(file_get_contents(resource_path('views/partials/country.json'))))
-            ->reject(fn ($country, $code) => in_array($code, CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES, true))
+            ->filter(fn ($country) => ($country->country ?? null) === 'Canada')
             ->all();
 
         return view('Template::user.sms.send', compact('pageTitle', 'templates', 'allDevice', 'mobileCode', 'countries', 'hasDevice'));
@@ -73,6 +74,12 @@ class SmsController extends Controller
                 'errors'  => $validator->errors()->all()
             ]);
         }
+
+        $mobile = app(CanadianPhoneNumber::class)->normalize($request->mobile_code, $request->mobile);
+        if ($mobile === null) {
+            return apiResponse(false, 422, null, ['Enter a valid Canadian 10-digit number with a Canadian area code.']);
+        }
+        $request->merge(['mobile_code' => '1', 'mobile' => $mobile, 'country_code' => 'CA']);
 
         $user = auth()->user();
 
@@ -157,13 +164,12 @@ class SmsController extends Controller
         $user->subtractLimitCounter('available_sms');
 
         if ($eventTrigger) {
-            event(new MessageSend([
-                'success'       => true,
-                'device_id'     => $device->device_id,
-                "original_data" => [
-                    'message' => $messages,
-                ]
-            ]));
+            try {
+                app(DeviceSmsDispatchService::class)->enqueue($sms);
+            } catch (\LogicException $exception) {
+                $sms->forceFill(['status' => Status::SMS_FAILED, 'et' => Status::NO])->save();
+                return apiResponse(false, 422, null, [$exception->getMessage()]);
+            }
         }
 
         return response()->json([
@@ -181,8 +187,8 @@ class SmsController extends Controller
             'date'         => 'required_if:schedule,2|nullable|date|date_format:Y-m-d h:i a|after_or_equal:today',
             'sim'          => 'required|string|max:20',
             'device'       => 'required|integer|exists:devices,id',
-            'mobile_code'  => 'required',
-            'country_code' => ['required', 'string', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES)],
+            'mobile_code'  => 'required|in:1,+1',
+            'country_code' => ['required', 'in:CA', Rule::notIn(CampaignDestinationPolicy::RESTRICTED_COUNTRY_CODES)],
             'mobile'       => 'required',
         ], [
             "date.required_if"    => "The date filed is required",
@@ -202,15 +208,13 @@ class SmsController extends Controller
             ->whereIn('Status', [Status::SMS_INITIAL, Status::SMS_FAILED])
             ->findOrFail($id);
 
-        $messages[] = $sms;
-
-        event(new MessageSend([
-            'success'       => true,
-            'device_id'     => $sms->device->device_id,
-            "original_data" => [
-                'message' => $messages,
-            ]
-        ]));
+        $sms->forceFill(['status' => Status::SMS_INITIAL, 'et' => Status::NO, 'schedule' => now()])->save();
+        try {
+            app(DeviceSmsDispatchService::class)->enqueue($sms);
+        } catch (\LogicException $exception) {
+            $sms->forceFill(['status' => Status::SMS_FAILED, 'et' => Status::NO])->save();
+            return back()->withNotify([['error', $exception->getMessage()]]);
+        }
 
         $notify[] = ['success', "Sms resend successfully"];
         return back()->withNotify($notify);
@@ -227,7 +231,7 @@ class SmsController extends Controller
     public function cancel($id)
     {
         $sms = $this->eligibleMessages()->findOrFail($id);
-        $sms->forceFill(['status' => Status::SMS_CANCELLED, 'et' => Status::NO])->save();
+        app(DeviceSmsDispatchService::class)->cancel($sms);
 
         return back()->withNotify([['success', 'SMS cancelled']]);
     }
@@ -241,7 +245,7 @@ class SmsController extends Controller
         }
 
         if ($request->action === 'cancel') {
-            Sms::whereIn('id', $messages->pluck('id'))->update(['status' => Status::SMS_CANCELLED, 'et' => Status::NO]);
+            $messages->each(fn ($sms) => app(DeviceSmsDispatchService::class)->cancel($sms));
             return back()->withNotify([['success', $messages->count() . ' SMS records cancelled']]);
         }
 
@@ -260,19 +264,16 @@ class SmsController extends Controller
     private function dispatchMessages($messages): int
     {
         $ready = $messages->filter(fn ($sms) => $sms->device && $sms->device->status == Status::ENABLE);
-        $ready->each(function ($sms) {
-            $sms->forceFill(['status' => Status::SMS_INITIAL, 'et' => Status::YES, 'schedule' => now()])->save();
-        });
-
-        $ready->groupBy('device_id')->each(function ($deviceMessages) {
-            $device = $deviceMessages->first()->device;
-            event(new MessageSend([
-                'success' => true,
-                'device_id' => $device->device_id,
-                'original_data' => ['message' => $deviceMessages->values()],
-            ]));
-        });
-
-        return $ready->count();
+        $count = 0;
+        foreach ($ready as $sms) {
+            $sms->forceFill(['status' => Status::SMS_INITIAL, 'et' => Status::NO, 'schedule' => now()])->save();
+            try {
+                app(DeviceSmsDispatchService::class)->enqueue($sms);
+                $count++;
+            } catch (\LogicException $exception) {
+                $sms->forceFill(['status' => Status::SMS_FAILED, 'et' => Status::NO])->save();
+            }
+        }
+        return $count;
     }
 }
